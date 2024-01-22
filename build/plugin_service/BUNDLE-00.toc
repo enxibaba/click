@@ -1,0 +1,3 @@
+([('plugin_service',
+   '/Users/enxibaba/PycharmProjects/pythonProject_win/dist/plugin_service',
+   'EXECUTABLE')],)

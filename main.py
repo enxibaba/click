@@ -1,0 +1,359 @@
+import random
+import socket
+import threading
+import time
+from flask import Flask, jsonify, request, json
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+import tkinter as tk
+import pickle
+import requests
+from threading import Thread
+from tkinter import messagebox, filedialog
+from gevent.pywsgi import WSGIServer
+
+app = Flask(__name__)
+driver_map = {}
+port = None
+server_thread = None
+
+# 定义查找元素的方式
+FIND_TYPES = {
+    "id": By.ID,
+    "class": By.CLASS_NAME,
+    "css": By.CSS_SELECTOR,
+    "xpath": By.XPATH,
+    "name": By.NAME,
+    "tag_name": By.TAG_NAME,
+    "link_text": By.LINK_TEXT,
+    "partial_link_text": By.PARTIAL_LINK_TEXT
+}
+
+def stop_all_threads():
+    print("Stopping all threads...")
+    for thread in threading.enumerate():
+        if thread is not threading.main_thread():
+            print(f"Stopping thread {thread.name}...")
+            if isinstance(thread, threading.Timer):
+                thread.cancel()
+            thread.join()
+            print(f"Thread {thread.name} has been stopped.")
+
+
+def check_drivers():
+    global driver_map
+    while True:
+        keys = list(driver_map.keys())
+        for key in keys:
+            driver = driver_map[key]
+            try:
+                if len(driver.window_handles) == 0:
+                    print(f'Driver {key} has been closed.')
+                    driver.quit()
+                    del driver_map[key]
+            except Exception as e:
+                print(f"Error occurred while quitting the driver: {str(e)}")
+
+        # 每10秒检查一次
+        time.sleep(10)
+
+
+def get_random_port():
+    global port
+    while True:
+        port = random.randint(1024, 65535)
+        try:
+            # 检查端口是否被占用
+            socket.getservbyname(str(port))
+        except OSError:
+            return port
+
+
+# 定义点击元素的函数
+def click_element(driver, find_type, find_value):
+    # 通过字典查找元素的方式
+    element = driver.find_element(FIND_TYPES[find_type], find_value)
+
+    # 在找到的元素上执行操作
+    try:
+        element.click()
+        print("点击成功！")
+        is_clicked = True
+    except Exception as e:
+        print("点击失败:", str(e))
+        is_clicked = False
+
+    return is_clicked
+
+
+def close_driver(name):
+    global driver_map
+    try:
+        driver = driver_map[name]
+        driver.quit()
+        del driver_map[name]
+        is_closed = True
+    except Exception as e:
+        is_closed = False
+        print(f"Error occurred while quitting the driver: {str(e)}")
+    return is_closed
+
+
+def close_all_driver():
+    global driver_map
+    try:
+        for key in driver_map:
+            driver = driver_map[key]
+            driver.quit()
+        driver_map = {}
+        is_closed = True
+    except Exception as e:
+        is_closed = False
+        print(f"Error occurred while quitting the driver: {str(e)}")
+    return is_closed
+
+
+@app.route('/close_driver', methods=['POST'])
+def handle_close_request():
+    json_data = request.get_json()
+    name = json_data.get('name')
+
+    if name not in driver_map:
+        return jsonify({"success": False, 'code': 200, 'message': f'{name} 没在driver_map中'})
+
+    is_close = close_driver(name)
+
+    if is_close:
+        return jsonify({"success": True, 'code': 200, 'message': '关闭成功！'})
+    else:
+        return jsonify({"success": False, "code": 200, 'message': '关闭失败'})
+
+
+@app.route('/simulate_click', methods=['POST'])
+def simulate_click():
+    # 获取参数值
+    json_data = request.get_json()
+    driver_name = json_data.get('name')
+    find_type = json_data.get('type')
+    find_value = json_data.get('selector')
+
+    global driver_map
+
+    # 校验参数值是否有值
+    for param in [driver_name, find_type, find_value]:
+        if not param:
+            return jsonify({"success": False, "code": 200, "message": f"{param}不能为空"})
+
+    # 校验 driver_map 中是否有 param_value 对应的 driver
+    if driver_name not in driver_map:
+        return jsonify({"success": False, "code": 200, "message": "没有对应的driver"})
+    # 获取对应的 driver 实例
+    driver = driver_map[driver_name]
+
+    try:
+        is_clicked = click_element(driver, find_type, find_value)
+        if is_clicked:
+            return jsonify({"success": True, 'code': 200, 'message': '点击成功！'})
+        else:
+            return jsonify({"success": False, "code": 200, 'message': '点击失败'})
+    except Exception as e:
+        # 返回包含错误码的 JSON 对象
+        return jsonify({"success": False, "code": 200, 'message': str(e)})
+
+
+@app.route('/create_driver', methods=['POST'])
+def create_driver():
+    # 获取参数值
+    json_data = request.get_json()
+    name = json_data.get('name')
+    target_url = json_data.get('url', "https://www.baidu.com")
+    extension_path = json_data.get('extension_path')
+
+    global driver_map
+
+    # 校验参数值是否有值
+    for param in [name, target_url]:
+        if not param:
+            return jsonify({"success": False, "code": 200, "message": f"{param}不能为空"})
+
+    # 校验 driver_map 中是否有 param_value 对应的 driver
+    if name in driver_map:
+        driver_map[name].get(target_url)
+        return jsonify({"success": False, "code": 200, "message": "已存在对应的driver"})
+    # 实例化 driver
+    try:
+        # 有些网站会在发送验证码时使用JavaScript来触发事件，所以需要禁用自动化控制
+        options = webdriver.ChromeOptions()
+        # 如果有扩展程序，则添加扩展程序
+        if extension_path:
+            options.add_extension(extension_path)
+        options.add_argument('--disable-blink-features=AutomationControlled')
+        driver = webdriver.Chrome(options=options)
+        driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+
+        # 打开页面
+        driver.get(target_url)
+    except Exception as e:
+        return jsonify({"success": False, "code": 200, "message": str(e)})
+
+    # 判断页面是否打开
+    if len(driver.window_handles) > 0:
+        # 将 driver 保存到 driver_map 中
+        driver_map[name] = driver
+
+        return jsonify({"success": True, 'code': 200, 'message': f'创建成功！'})
+    else:
+        return jsonify({"success": False, "code": 200, "message": "打开页面失败"})
+
+
+class ServerThread(Thread):
+    def __init__(self, flask_app):
+        Thread.__init__(self)
+        self.http_server = None
+        self.ctx = flask_app.app_context()
+        self.ctx.push()
+
+    def run(self):
+        global port
+        # 获取随机的可用端口号
+        port = get_random_port()
+        threading.Timer(10, check_drivers).start()
+        self.http_server = WSGIServer(('127.0.0.1', port), app)
+        self.http_server.serve_forever()
+
+    def shutdown(self):
+        print("Shutting down the server...")
+        self.http_server.stop()
+        print("Server has been shut down.")
+
+
+def request_data(path, ports, data):
+    headers = {'Content-Type': 'application/json'}
+    url = f'http://127.0.0.1:{ports}/{path}'
+    json_data = json.dumps(data)
+    print(url)
+    print(data)
+    response = requests.post(url, data=json_data, headers=headers)
+    return response.json()
+
+
+class Application(tk.Frame):
+    def __init__(self, master=None):
+        super().__init__(master)
+        self.start_driver_button = None
+        self.name_entry = None
+        self.port_label = None
+        self.stop_button = None
+        self.start_button = None
+        self.stop_button = None
+        self.port = None
+        self.ext_browser_button = None
+        self.ext_path_entry = None
+        self.option_menu = None
+        self.master = master
+        self.pack()
+        self.create_widgets()
+
+    def read_file(self):
+
+        # 尝试从文件中加载路径
+        try:
+            with open('ext_path.pkl', 'rb') as f:
+                ext_path = pickle.load(f)
+                self.ext_path_entry = ext_path
+                if ext_path:
+                    self.ext_browser_button["text"] = ext_path
+        except FileNotFoundError:
+            pass
+
+    def start_service(self):
+        global port
+        global server_thread
+        server_thread = ServerThread(app)
+        server_thread.start()
+        if server_thread.is_alive():
+            print(f'Server started at port {port}')
+        else:
+            port = None
+        self.port_label["text"] = f'服务端口: {port}'
+
+    def create_widgets(self):
+
+        self.start_button = tk.Button(self, text="启动服务")
+        self.start_button["command"] = self.start_service
+        self.start_button.grid(row=1, column=0, pady=6, sticky='W')
+
+        self.port_label = tk.Label(self, text="服务端口: ")
+        self.port_label.grid(row=1, column=1)
+
+        self.ext_browser_button = tk.Button(self, text="选择启动安装插件")
+        self.ext_browser_button["command"] = self.browse_ext_file
+        self.ext_browser_button.grid(row=2, column=0, columnspan=3, pady=6, sticky='W')
+
+        tips_label = tk.Label(self, fg="red")
+        tips_label["text"] = "真实点击，在下方输入插件登录账号"
+        tips_label.grid(row=3, column=0, columnspan=3, pady=6)
+
+        self.start_driver_button = tk.Button(self, text="打开浏览器")
+        self.start_driver_button["command"] = self.start_driver
+        self.start_driver_button.grid(row=4, column=0, pady=6, sticky='W')
+
+        self.name_entry = tk.Entry(self)
+        self.name_entry.grid(row=4, column=1, pady=6, sticky='W')
+
+        # ... 其他代码 ...
+        self.stop_button = tk.Button(self, text="停止程序", fg="red", command=self.stop_program)
+        self.stop_button.grid(row=5, column=0, pady=6, sticky='W')
+
+        # 读取文件
+        self.read_file()
+
+    def browse_ext_file(self):
+        filename = filedialog.askopenfilename()
+        self.ext_path_entry = filename
+        if filename:
+            self.ext_browser_button["text"] = filename
+        else:
+            self.ext_browser_button["text"] = "选择启动安装插件"
+        # 保存路径到文件
+        with open('ext_path.pkl', 'wb') as f:
+            pickle.dump(filename, f)
+
+    def stop_program(self):
+        global server_thread
+        if messagebox.askokcancel("确认", "关闭服务程序后和浏览器通信中断，确认关闭？"):
+            if server_thread:
+                server_thread.shutdown()
+            stop_all_threads()
+            self.master.destroy()
+
+    def start_driver(self):
+        global port
+        if not port:
+            messagebox.showinfo("提示", "请先启动服务")
+            return
+
+        name = self.name_entry.get()
+        if name is None or name == "":
+            name = random.randint(1000, 999999999)
+
+        post_data = {'name': name, 'extension_path': self.ext_path_entry}
+        response = request_data('create_driver', port, post_data)
+
+        try:
+            print(response)
+            if response.get('success'):
+                messagebox.showinfo("提示", f"{name} 浏览器打开成功")
+            else:
+                messagebox.showinfo("提示", f"{name} 浏览器打开失败, 失败原因: {response.get('message')}")
+        except Exception as e:
+            messagebox.showinfo("提示", f"{name} 浏览器打开失败, 失败原因: {e}")
+
+
+root = tk.Tk()
+root.title('插件服务管理软件')
+root.geometry('450x300')
+root.attributes('-topmost', True)
+
+desktop_app = Application(master=root)
+desktop_app.mainloop()
