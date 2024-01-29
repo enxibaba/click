@@ -9,9 +9,8 @@ from threading import Thread
 from tkinter import messagebox, filedialog
 from gevent.pywsgi import WSGIServer
 
-app = Flask(__name__)
+app = Flask(__name__)   
 driver_map = {}
-cooks_map = {}
 port = None
 server_thread = None
 
@@ -105,10 +104,8 @@ def click_element(driver, find_type, find_value):
 
 def close_driver(name):
     global driver_map
-    global cooks_map
     try:
         driver = driver_map[name]
-        cooks_map[name] = driver.get_cookies()
         driver.quit()
         del driver_map[name]
         is_closed = True
@@ -186,11 +183,11 @@ def create_driver():
     json_data = request.get_json()
     name = json_data.get('name')
     url = json_data.get('url')
+    cookie_path_entry = json_data.get('cookie_path')
     target_url = f"{url}{name}"
     extension_path = json_data.get('extension_path')
 
     global driver_map
-    global cooks_map
 
     # 校验参数值是否有值
     if not name:
@@ -207,23 +204,23 @@ def create_driver():
         # 如果有扩展程序，则添加扩展程序
         if extension_path:
             options.add_extension(extension_path)
+        options.add_argument('user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, '
+                             'like Gecko) Chrome/109.0.0.0 Safari/537.36')
         options.add_argument('--disable-blink-features=AutomationControlled')
+        options.add_argument(f"--user-data-dir={cookie_path_entry}/{name}")
         options.add_argument("--disable-gpu")  # 禁用 GPU 加速
+        # 以最高权限运行
+        options.add_argument('--no-sandbox')
+        options.add_argument('--disable-popup-blocking')  # 禁用弹出拦截
+        # 设置开发者模式启动，该模式下webdriver属性为正常值
+        options.add_experimental_option('excludeSwitches', ['enable-automation'])
+        options.add_experimental_option('useAutomationExtension', False)  #
         driver = webdriver.Chrome(options=options)
         driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
         # 打开页面
         driver.get(target_url)
     except Exception as e:
         return jsonify({"success": False, "code": 200, "message": str(e)})
-
-    if name in cooks_map:
-        # 添加 cookies 到新的 WebDriver 实例
-        for cookie in cooks_map[name]:
-            try:
-                print(cookie)
-                driver.add_cookie(cookie)
-            except Exception as e:
-                print(f"Error occurred while adding the cookie: {str(e)}")
 
     # 判断页面是否打开
     if len(driver.window_handles) > 0:
@@ -267,6 +264,10 @@ class Application(tk.Frame):
         self.port = None
         self.ext_browser_button = None
         self.ext_path_entry = None
+
+        self.cookie_path_button = None
+        self.cookie_path_entry = None
+
         self.option_menu = None
         self.option = None
         self.selected_option = None
@@ -290,6 +291,15 @@ class Application(tk.Frame):
                 self.ext_path_entry = ext_path
                 if ext_path:
                     self.ext_browser_button["text"] = ext_path
+        except FileNotFoundError:
+            pass
+
+        try:
+            with open('cookie_path.pkl', 'rb') as f:
+                cookie_path = pickle.load(f)
+                self.cookie_path_entry = cookie_path
+                if cookie_path:
+                    self.cookie_path_button["text"] = cookie_path
         except FileNotFoundError:
             pass
 
@@ -321,9 +331,13 @@ class Application(tk.Frame):
         tips_label["text"] = "真实点击，在下方输入插件登录账号"
         tips_label.grid(row=3, column=0, columnspan=3, pady=6)
 
+        self.cookie_path_button = tk.Button(self, text="选择Cookie缓存目录")
+        self.cookie_path_button["command"] = self.cookie_path_file
+        self.cookie_path_button.grid(row=4, column=0, columnspan=3, pady=6, sticky='W')
+
         self.start_driver_button = tk.Button(self, text="打开浏览器")
         self.start_driver_button["command"] = self.start_driver
-        self.start_driver_button.grid(row=4, column=0, pady=6, sticky='W')
+        self.start_driver_button.grid(row=5, column=0, pady=6, sticky='W')
 
         # 取出所有选项名称
         option_names = [opt["name"] for opt in OPTION_TYPES]
@@ -331,13 +345,13 @@ class Application(tk.Frame):
         self.selected_option.set(option_names[0])
         self.option = OPTION_TYPES[0]
         self.option_menu = tk.OptionMenu(self, self.selected_option, *option_names, command=self.select_option)
-        self.option_menu.grid(row=4, column=1, pady=6, sticky='W')
+        self.option_menu.grid(row=5, column=1, pady=6, sticky='W')
 
         self.name_entry = tk.Entry(self)
-        self.name_entry.grid(row=4, column=2, pady=6, sticky='W')
+        self.name_entry.grid(row=5, column=2, pady=6, sticky='W')
 
         self.stop_button = tk.Button(self, text="停止程序", fg="red", command=self.stop_program)
-        self.stop_button.grid(row=5, column=0, pady=6, sticky='W')
+        self.stop_button.grid(row=6, column=0, pady=6, sticky='W')
 
         # 读取文件
         self.read_file()
@@ -352,6 +366,17 @@ class Application(tk.Frame):
         # 保存路径到文件
         with open('ext_path.pkl', 'wb') as f:
             pickle.dump(filename, f)
+
+    def cookie_path_file(self):
+        folder_path = filedialog.askdirectory()
+        self.cookie_path_entry = folder_path
+        if folder_path:
+            self.cookie_path_button["text"] = folder_path
+        else:
+            self.cookie_path_button["text"] = "选择Cookie缓存目录"
+        # 保存路径到文件
+        with open('cookie_path.pkl', 'wb') as f:
+            pickle.dump(folder_path, f)
 
     def stop_program(self):
         global server_thread
@@ -372,11 +397,17 @@ class Application(tk.Frame):
             messagebox.showinfo("提示", "请先输入插件登录账号")
             return
 
+        cookie_path = self.cookie_path_entry
+
+        if cookie_path is None:
+            messagebox.showinfo("提示", "请先选择Cookie缓存目录")
+            return
+
         option_type = self.option["type"]
         url = self.option["url"]
         driver_name = f"{name}_{option_type}"
 
-        post_data = {'name': driver_name, 'url': url,  'extension_path': self.ext_path_entry}
+        post_data = {'name': driver_name, 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
         response = request_data('create_driver', port, post_data)
 
         try:
