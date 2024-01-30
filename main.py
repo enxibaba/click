@@ -51,7 +51,7 @@ OPTION_TYPES = [
         "name": "PDD开方",
         "url": "https://mms.pinduoduo.com/login",
         "account": ["dian1", "dian2", "dian3", "dian4"],
-        "extension_path": "PDD_Prescription_Assistant.crx"
+        "extension_path": "PDD_Auto_Bot.crx"
     }
 ]
 
