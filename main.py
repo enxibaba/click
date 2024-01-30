@@ -19,28 +19,34 @@ OPTION_TYPES = [
     {
         "type": 1,
         "name": "阿里院内审方",
-        "url": "https://alihealth.taobao.com/web-hospital/login?mz-account="
+        "url": "https://alihealth.taobao.com/web-hospital/login?mz-account=",
+        "account": ["18271889027", "xd123", "17740670826", "liying1", "18986187453", "13006353410", "ly123"]
     },
     {
         "type": 2,
         "name": "京东审方",
         "url": "https://passport.shop.jd.com/login/index.action?ltype=loginout&ReturnUrl=https%3A%2F%2Frx.shop.jd.com"
-               "%2Flist.action&mz-account="
+               "%2Flist.action&mz-account=",
+        "account": ["18271889027", "xd123", "liying1", "18986187453"]
     },
     {
         "type": 3,
         "name": "天猫审方",
-        "url": "https://login.taobao.com/member/login.jhtml?mz-account="
+        "url": "https://login.taobao.com/member/login.jhtml?mz-account=",
+        "account": ["18271889027", "xd123", "liying1", "18986187453"]
+
     },
     {
         "type": 4,
         "name": "PDD审方",
-        "url": "https://mms.pinduoduo.com/login/?mz-account="
+        "url": "https://mms.pinduoduo.com/login/?mz-account=",
+        "account": ["18271889027", "xd123", "liying1", "18986187453"]
     },
     {
         "type": 5,
         "name": "PDD开方",
-        "url": "https://mms.pinduoduo.com/login/?mz-account="
+        "url": "https://mms.pinduoduo.com/login/?mz-account=",
+        "account": ["dian1", "dian2", "dian3", "dian4"]
     }
 ]
 
@@ -213,6 +219,7 @@ def create_driver(post_data):
         # 设置开发者模式启动，该模式下webdriver属性为正常值
         options.add_experimental_option('excludeSwitches', ['enable-automation'])
         options.add_experimental_option('useAutomationExtension', False)  #
+        # options.add_experimental_option('excludeSwitches', ['enable-logging'])
         driver = webdriver.Chrome(options=options)
         driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
         # 打开页面
@@ -269,6 +276,10 @@ class Application(tk.Frame):
         self.option_menu = None
         self.option = None
         self.selected_option = None
+
+        self.account_option_menu = None
+        self.selected_account = None
+
         self.master = master
         self.pack()
         self.create_widgets()
@@ -278,7 +289,14 @@ class Application(tk.Frame):
         option = next((opt for opt in OPTION_TYPES if opt["name"] == option_name), None)
         if option is not None:
             self.option = option
+            self.account_option_menu["menu"].delete(0, "end")
+
+            for account in self.option["account"]:
+                self.account_option_menu["menu"].add_command(label=account, command=self.select_account_option)
             print(f"选择了{option_name}，链接为：{option['url']}")
+
+    def select_account_option(self, account_name):
+        print(account_name)
 
     def read_file(self):
 
@@ -345,8 +363,11 @@ class Application(tk.Frame):
         self.option_menu = tk.OptionMenu(self, self.selected_option, *option_names, command=self.select_option)
         self.option_menu.grid(row=5, column=1, pady=6, sticky='W')
 
-        self.name_entry = tk.Entry(self)
-        self.name_entry.grid(row=5, column=2, pady=6, sticky='W')
+        account_option = OPTION_TYPES[0]["account"][0]
+        self.selected_account = tk.StringVar(self)
+        self.selected_account.set(account_option)
+        self.account_option_menu = tk.OptionMenu(self, self.selected_account, *OPTION_TYPES[0]["account"],  command=self.select_account_option)
+        self.account_option_menu.grid(row=5, column=2, pady=6, sticky='W')
 
         self.stop_button = tk.Button(self, text="停止程序", fg="red", command=self.stop_program)
         self.stop_button.grid(row=6, column=0, pady=6, sticky='W')
