@@ -5,6 +5,7 @@ from selenium.webdriver.common.by import By
 import tkinter as tk
 import pickle
 import requests
+import json
 from threading import Thread
 from tkinter import messagebox, filedialog
 from gevent.pywsgi import WSGIServer
@@ -19,33 +20,33 @@ OPTION_TYPES = [
     {
         "type": 1,
         "name": "阿里院内审方",
-        "url": "https://alihealth.taobao.com/web-hospital/login?mz-account=",
+        "url": "https://alihealth.taobao.com/web-hospital/login",
         "account": ["18271889027", "xd123", "17740670826", "liying1", "18986187453", "13006353410", "ly123"]
     },
     {
         "type": 2,
         "name": "京东审方",
         "url": "https://passport.shop.jd.com/login/index.action?ltype=loginout&ReturnUrl=https%3A%2F%2Frx.shop.jd.com"
-               "%2Flist.action&mz-account=",
+               "%2Flist.action",
         "account": ["18271889027", "xd123", "liying1", "18986187453"]
     },
     {
         "type": 3,
         "name": "天猫审方",
-        "url": "https://login.taobao.com/member/login.jhtml?mz-account=",
+        "url": "https://login.taobao.com/member/login.jhtml",
         "account": ["18271889027", "xd123", "liying1", "18986187453"]
 
     },
     {
         "type": 4,
         "name": "PDD审方",
-        "url": "https://mms.pinduoduo.com/login/?mz-account=",
+        "url": "https://mms.pinduoduo.com/login",
         "account": ["18271889027", "xd123", "liying1", "18986187453"]
     },
     {
         "type": 5,
         "name": "PDD开方",
-        "url": "https://mms.pinduoduo.com/login/?mz-account=",
+        "url": "https://mms.pinduoduo.com/login",
         "account": ["dian1", "dian2", "dian3", "dian4"]
     }
 ]
@@ -184,22 +185,23 @@ def simulate_click():
 
 
 def create_driver(post_data):
-    # 获取参数值 post_data { 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
-    name = post_data.get('name')
+    # 获取参数值 post_data {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
+    account = post_data.get('account')
     url = post_data.get('url')
+    option_type = post_data.get('type')
+    driver_name = f"{account}_{option_type}"
     cookie_path_entry = post_data.get('cookie_path')
-    target_url = f"{url}{name}"
     extension_path = post_data.get('extension_path')
 
     global driver_map
 
     # 校验参数值是否有值
-    if not name:
-        return {"success": False, "code": 200, "message": f"插件登录账号{name}不能为空"}
+    if not account:
+        return {"success": False, "code": 200, "message": f"插件登录账号{account}不能为空"}
 
     # 校验 driver_map 中是否有 param_value 对应的 driver
-    if name in driver_map:
-        close_driver(name)
+    if driver_name in driver_map:
+        close_driver(driver_name)
 
     # 实例化 driver
     try:
@@ -211,7 +213,7 @@ def create_driver(post_data):
         options.add_argument('user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, '
                              'like Gecko) Chrome/109.0.0.0 Safari/537.36')
         options.add_argument('--disable-blink-features=AutomationControlled')
-        options.add_argument(f"--user-data-dir={cookie_path_entry}/{name}")
+        options.add_argument(f"--user-data-dir={cookie_path_entry}/{driver_name}")
         options.add_argument("--disable-gpu")  # 禁用 GPU 加速
         # 以最高权限运行
         options.add_argument('--no-sandbox')
@@ -219,18 +221,22 @@ def create_driver(post_data):
         # 设置开发者模式启动，该模式下webdriver属性为正常值
         options.add_experimental_option('excludeSwitches', ['enable-automation'])
         options.add_experimental_option('useAutomationExtension', False)  #
-        # options.add_experimental_option('excludeSwitches', ['enable-logging'])
         driver = webdriver.Chrome(options=options)
         driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
         # 打开页面
-        driver.get(target_url)
+        driver.get(url)
+
+        info = {"account": account, "type": option_type}
+        script_string = f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));"
+        # 添加 cookie
+        driver.execute_script(script_string)
     except Exception as e:
         return {"success": False, "code": 200, "message": str(e)}
 
     # 判断页面是否打开
     if len(driver.window_handles) > 0:
         # 将 driver 保存到 driver_map 中
-        driver_map[name] = driver
+        driver_map[driver_name] = driver
 
         return {"success": True, 'code': 200, 'message': f'创建成功！'}
     else:
@@ -261,7 +267,6 @@ class Application(tk.Frame):
     def __init__(self, master=None):
         super().__init__(master)
         self.start_driver_button = None
-        self.name_entry = None
         self.port_label = None
         self.stop_button = None
         self.start_button = None
@@ -292,11 +297,12 @@ class Application(tk.Frame):
             self.account_option_menu["menu"].delete(0, "end")
 
             for account in self.option["account"]:
-                self.account_option_menu["menu"].add_command(label=account, command=self.select_account_option)
-            print(f"选择了{option_name}，链接为：{option['url']}")
+                self.account_option_menu["menu"].add_command(label=account, command=lambda
+                    account_name=account: self.select_account_option(account_name))
+            self.select_account_option(self.option["account"][0])
 
     def select_account_option(self, account_name):
-        print(account_name)
+        self.selected_account.set(account_name)
 
     def read_file(self):
 
@@ -411,9 +417,11 @@ class Application(tk.Frame):
             messagebox.showinfo("提示", "请先启动服务")
             return
 
-        name = self.name_entry.get()
-        if name is None:
-            messagebox.showinfo("提示", "请先输入插件登录账号")
+
+
+        account = self.selected_account.get()
+        if account is None:
+            messagebox.showinfo("提示", "请先选择插件登录账号")
             return
 
         cookie_path = self.cookie_path_entry
@@ -424,16 +432,15 @@ class Application(tk.Frame):
 
         option_type = self.option["type"]
         url = self.option["url"]
-        driver_name = f"{name}_{option_type}"
 
-        post_data = {'name': driver_name, 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
+        post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
         response = create_driver(post_data)
 
         try:
             if not response.get('success'):
-                messagebox.showinfo("提示", f"{driver_name} 浏览器打开失败, 失败原因: {response.get('message')}")
+                messagebox.showinfo("提示", f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 失败原因: {response.get('message')}")
         except Exception as e:
-            messagebox.showinfo("提示", f"{driver_name} 浏览器打开失败, 失败原因: {e}")
+            messagebox.showinfo("提示", f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 浏览器打开失败, 失败原因: {e}")
 
 
 root = tk.Tk()
