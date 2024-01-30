@@ -177,21 +177,19 @@ def simulate_click():
         return jsonify({"success": False, "code": 200, 'message': str(e)})
 
 
-@app.route('/create_driver', methods=['POST'])
-def create_driver():
-    # 获取参数值
-    json_data = request.get_json()
-    name = json_data.get('name')
-    url = json_data.get('url')
-    cookie_path_entry = json_data.get('cookie_path')
+def create_driver(post_data):
+    # 获取参数值 post_data { 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
+    name = post_data.get('name')
+    url = post_data.get('url')
+    cookie_path_entry = post_data.get('cookie_path')
     target_url = f"{url}{name}"
-    extension_path = json_data.get('extension_path')
+    extension_path = post_data.get('extension_path')
 
     global driver_map
 
     # 校验参数值是否有值
     if not name:
-        return jsonify({"success": False, "code": 200, "message": f"插件登录账号{name}不能为空"})
+        return {"success": False, "code": 200, "message": f"插件登录账号{name}不能为空"}
 
     # 校验 driver_map 中是否有 param_value 对应的 driver
     if name in driver_map:
@@ -220,16 +218,16 @@ def create_driver():
         # 打开页面
         driver.get(target_url)
     except Exception as e:
-        return jsonify({"success": False, "code": 200, "message": str(e)})
+        return {"success": False, "code": 200, "message": str(e)}
 
     # 判断页面是否打开
     if len(driver.window_handles) > 0:
         # 将 driver 保存到 driver_map 中
         driver_map[name] = driver
 
-        return jsonify({"success": True, 'code': 200, 'message': f'创建成功！'})
+        return {"success": True, 'code': 200, 'message': f'创建成功！'}
     else:
-        return jsonify({"success": False, "code": 200, "message": "打开页面失败"})
+        return {"success": False, "code": 200, "message": "打开页面失败"}
 
 
 class ServerThread(Thread):
@@ -408,7 +406,7 @@ class Application(tk.Frame):
         driver_name = f"{name}_{option_type}"
 
         post_data = {'name': driver_name, 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
-        response = request_data('create_driver', port, post_data)
+        response = create_driver(post_data)
 
         try:
             if not response.get('success'):
