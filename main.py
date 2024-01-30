@@ -21,33 +21,37 @@ OPTION_TYPES = [
         "type": 1,
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
-        "account": ["18271889027", "xd123", "17740670826", "liying1", "18986187453", "13006353410", "ly123"]
+        "account": ["18271889027", "xd123", "17740670826", "liying1", "18986187453", "13006353410", "ly123"],
+        "extension_path": "Ali_Web_Hospital_Reviewer.crx"
     },
     {
         "type": 2,
         "name": "京东审方",
         "url": "https://passport.shop.jd.com/login/index.action?ltype=loginout&ReturnUrl=https%3A%2F%2Frx.shop.jd.com"
                "%2Flist.action",
-        "account": ["18271889027", "xd123", "liying1", "18986187453"]
+        "account": ["18271889027", "xd123", "liying1", "18986187453"],
+        "extension_path": "MZ_Reviewer_Assistant.crx"
     },
     {
         "type": 3,
         "name": "天猫审方",
         "url": "https://login.taobao.com/member/login.jhtml",
-        "account": ["18271889027", "xd123", "liying1", "18986187453"]
-
+        "account": ["18271889027", "xd123", "liying1", "18986187453"],
+        "extension_path": "MZ_Reviewer_Assistant.crx"
     },
     {
         "type": 4,
         "name": "PDD审方",
         "url": "https://mms.pinduoduo.com/login",
-        "account": ["18271889027", "xd123", "liying1", "18986187453"]
+        "account": ["18271889027", "xd123", "liying1", "18986187453"],
+        "extension_path": "PDD_Reviewer_Assistant.crx"
     },
     {
         "type": 5,
         "name": "PDD开方",
         "url": "https://mms.pinduoduo.com/login",
-        "account": ["dian1", "dian2", "dian3", "dian4"]
+        "account": ["dian1", "dian2", "dian3", "dian4"],
+        "extension_path": "PDD_Prescription_Assistant.crx"
     }
 ]
 
@@ -345,21 +349,25 @@ class Application(tk.Frame):
         self.port_label = tk.Label(self, text="服务端口: ")
         self.port_label.grid(row=1, column=1)
 
-        self.ext_browser_button = tk.Button(self, text="选择启动安装插件")
+        plugin_tips_label = tk.Label(self, fg="red", wraplength=300)
+        plugin_tips_label["text"] = "【插件安装】会根据所选渠道自动在插件存放目录获取，运行前请确保正确存放插件"
+        plugin_tips_label.grid(row=2, column=0, columnspan=3, pady=6, sticky='W')
+
+        self.ext_browser_button = tk.Button(self, text="选择插件存放目录")
         self.ext_browser_button["command"] = self.browse_ext_file
-        self.ext_browser_button.grid(row=2, column=0, columnspan=3, pady=6, sticky='W')
+        self.ext_browser_button.grid(row=3, column=0, columnspan=3, pady=6, sticky='W')
 
         tips_label = tk.Label(self, fg="red")
         tips_label["text"] = "真实点击，在下方输入插件登录账号"
-        tips_label.grid(row=3, column=0, columnspan=3, pady=6)
+        tips_label.grid(row=4, column=0, columnspan=3, pady=6, sticky='W')
 
         self.cookie_path_button = tk.Button(self, text="选择Cookie缓存目录")
         self.cookie_path_button["command"] = self.cookie_path_file
-        self.cookie_path_button.grid(row=4, column=0, columnspan=3, pady=6, sticky='W')
+        self.cookie_path_button.grid(row=5, column=0, columnspan=3, pady=6, sticky='W')
 
         self.start_driver_button = tk.Button(self, text="打开浏览器")
         self.start_driver_button["command"] = self.start_driver
-        self.start_driver_button.grid(row=5, column=0, pady=6, sticky='W')
+        self.start_driver_button.grid(row=6, column=0, pady=6, sticky='W')
 
         # 取出所有选项名称
         option_names = [opt["name"] for opt in OPTION_TYPES]
@@ -367,30 +375,30 @@ class Application(tk.Frame):
         self.selected_option.set(option_names[0])
         self.option = OPTION_TYPES[0]
         self.option_menu = tk.OptionMenu(self, self.selected_option, *option_names, command=self.select_option)
-        self.option_menu.grid(row=5, column=1, pady=6, sticky='W')
+        self.option_menu.grid(row=6, column=1, pady=6, sticky='W')
 
         account_option = OPTION_TYPES[0]["account"][0]
         self.selected_account = tk.StringVar(self)
         self.selected_account.set(account_option)
         self.account_option_menu = tk.OptionMenu(self, self.selected_account, *OPTION_TYPES[0]["account"],  command=self.select_account_option)
-        self.account_option_menu.grid(row=5, column=2, pady=6, sticky='W')
+        self.account_option_menu.grid(row=6, column=2, pady=6, sticky='W')
 
         self.stop_button = tk.Button(self, text="停止程序", fg="red", command=self.stop_program)
-        self.stop_button.grid(row=6, column=0, pady=6, sticky='W')
+        self.stop_button.grid(row=7, column=0, pady=6, sticky='W')
 
         # 读取文件
         self.read_file()
 
     def browse_ext_file(self):
-        filename = filedialog.askopenfilename()
-        self.ext_path_entry = filename
-        if filename:
-            self.ext_browser_button["text"] = filename
+        folder_path = filedialog.askdirectory()
+        self.ext_path_entry = folder_path
+        if folder_path:
+            self.ext_browser_button["text"] = folder_path
         else:
-            self.ext_browser_button["text"] = "选择启动安装插件"
+            self.ext_browser_button["text"] = "选择插件存放目录"
         # 保存路径到文件
         with open('ext_path.pkl', 'wb') as f:
-            pickle.dump(filename, f)
+            pickle.dump(folder_path, f)
 
     def cookie_path_file(self):
         folder_path = filedialog.askdirectory()
@@ -417,8 +425,6 @@ class Application(tk.Frame):
             messagebox.showinfo("提示", "请先启动服务")
             return
 
-
-
         account = self.selected_account.get()
         if account is None:
             messagebox.showinfo("提示", "请先选择插件登录账号")
@@ -433,7 +439,14 @@ class Application(tk.Frame):
         option_type = self.option["type"]
         url = self.option["url"]
 
-        post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
+        full_extension_path = None
+
+        extension_path = self.option["extension_path"]
+
+        if not extension_path and self.ext_path_entry:
+            full_extension_path = f"{self.ext_path_entry}/{extension_path}"
+
+        post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': full_extension_path}
         response = create_driver(post_data)
 
         try:
