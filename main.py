@@ -458,7 +458,7 @@ class Application(tk.Frame):
 
 root = tk.Tk()
 root.title('插件服务管理软件')
-root.geometry('450x300')
+root.geometry('450x350')
 root.attributes('-topmost', True)
 
 desktop_app = Application(master=root)
