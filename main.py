@@ -416,6 +416,7 @@ class Application(tk.Frame):
         if messagebox.askokcancel("确认", "关闭服务程序后和浏览器通信中断，确认关闭？"):
             if server_thread:
                 server_thread.shutdown()
+            close_all_driver()
             stop_all_threads()
             self.master.destroy()
 
