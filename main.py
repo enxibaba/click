@@ -444,7 +444,7 @@ class Application(tk.Frame):
 
         extension_path = self.option["extension_path"]
 
-        if not extension_path and self.ext_path_entry:
+        if extension_path and self.ext_path_entry:
             full_extension_path = f"{self.ext_path_entry}/{extension_path}"
 
         post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': full_extension_path}
