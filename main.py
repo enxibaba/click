@@ -21,37 +21,23 @@ OPTION_TYPES = [
         "type": 1,
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
-        "account": ["18271889027", "xd123", "17740670826", "liying1", "18986187453", "13006353410", "ly123"],
-        "extension_path": "Ali_Web_Hospital_Reviewer.crx"
+        "account": ["李依", "徐颖", "周笔花", "李华芝", "段思配", "肖丹", "刘梦莹"],
+        "extension_path": ["Ali_Reviewer_Assistant.crx"]
     },
     {
         "type": 2,
-        "name": "京东审方",
+        "name": "京东天猫PDD审方",
         "url": "https://passport.shop.jd.com/login/index.action?ltype=loginout&ReturnUrl=https%3A%2F%2Frx.shop.jd.com"
                "%2Flist.action",
-        "account": ["18271889027", "xd123", "liying1", "18986187453"],
-        "extension_path": "MZ_Reviewer_Assistant.crx"
-    },
-    {
-        "type": 3,
-        "name": "天猫审方",
-        "url": "https://login.taobao.com/member/login.jhtml",
-        "account": ["18271889027", "xd123", "liying1", "18986187453"],
-        "extension_path": "MZ_Reviewer_Assistant.crx"
-    },
-    {
-        "type": 4,
-        "name": "PDD审方",
-        "url": "https://mms.pinduoduo.com/login",
-        "account": ["18271889027", "xd123", "liying1", "18986187453"],
-        "extension_path": "PDD_Reviewer_Assistant.crx"
+        "account": ["李依", "徐颖", "周笔花", "李华芝", "段思配"],
+        "extension_path": ["JD_Reviewer_Assistant.crx", "TM_Reviewer_Assistant.crx", "PDD_Reviewer_Assistant.crx"]
     },
     {
         "type": 5,
         "name": "PDD开方",
         "url": "https://mms.pinduoduo.com/login",
         "account": ["dian1", "dian2", "dian3", "dian4"],
-        "extension_path": "PDD_Auto_Bot.crx"
+        "extension_path": ["PDD_Auto_Bot.crx"]
     }
 ]
 
@@ -195,7 +181,7 @@ def create_driver(post_data):
     option_type = post_data.get('type')
     driver_name = f"{account}_{option_type}"
     cookie_path_entry = post_data.get('cookie_path')
-    extension_path = post_data.get('extension_path')
+    extension_paths = post_data.get('extension_path')
 
     global driver_map
 
@@ -211,9 +197,11 @@ def create_driver(post_data):
     try:
         # 有些网站会在发送验证码时使用JavaScript来触发事件，所以需要禁用自动化控制
         options = webdriver.ChromeOptions()
+
         # 如果有扩展程序，则添加扩展程序
-        if extension_path:
-            options.add_extension(extension_path)
+        if extension_paths and len(extension_paths) > 0:
+            for extension in extension_paths:
+                options.add_extension(extension)
         options.add_argument('user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, '
                              'like Gecko) Chrome/109.0.0.0 Safari/537.36')
         options.add_argument('--disable-blink-features=AutomationControlled')
@@ -440,14 +428,15 @@ class Application(tk.Frame):
         option_type = self.option["type"]
         url = self.option["url"]
 
-        full_extension_path = None
+        full_extension_paths = None
 
         extension_path = self.option["extension_path"]
 
-        if extension_path and self.ext_path_entry:
-            full_extension_path = f"{self.ext_path_entry}/{extension_path}"
+        # 判断 extension_path 数组是否有值
+        if extension_path and len(extension_path) > 0 and self.ext_path_entry:
+            full_extension_paths = [f"{self.ext_path_entry}/{path}" for path in extension_path]
 
-        post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': full_extension_path}
+        post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': full_extension_paths}
         response = create_driver(post_data)
 
         try:
