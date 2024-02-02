@@ -9,8 +9,10 @@ import json
 from threading import Thread
 from tkinter import messagebox, filedialog
 from gevent.pywsgi import WSGIServer
+from flask_cors import CORS
 
-app = Flask(__name__)   
+app = Flask(__name__)
+CORS(app)
 driver_map = {}
 port = None
 server_thread = None
@@ -53,6 +55,11 @@ FIND_TYPES = {
     "partial_link_text": By.PARTIAL_LINK_TEXT
 }
 
+def toggle_fullscreen(event=None):
+    root.attributes("-fullscreen", False)
+
+def on_closing():
+    desktop_app.stop_program()
 
 def request_data(path, ports, data):
     headers = {'Content-Type': 'application/json'}
@@ -448,8 +455,9 @@ class Application(tk.Frame):
 
 root = tk.Tk()
 root.title('插件服务管理软件')
-root.geometry('450x350')
-root.attributes('-topmost', True)
+root.protocol("WM_DELETE_WINDOW", on_closing)
+root.attributes('-fullscreen', True)
+root.bind("<Escape>", toggle_fullscreen)
 
 desktop_app = Application(master=root)
 desktop_app.mainloop()
