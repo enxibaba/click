@@ -10,6 +10,8 @@ from threading import Thread
 from tkinter import messagebox, filedialog
 from gevent.pywsgi import WSGIServer
 from flask_cors import CORS
+import psutil
+import sys
 
 app = Flask(__name__)
 CORS(app)
@@ -132,6 +134,22 @@ def close_all_driver():
         print(f"Error occurred while quitting the driver: {str(e)}")
     return is_closed
 
+def is_process_running(process_name):
+    tmp_name = process_name
+    platform = sys.platform
+    if platform.startswith('win'):
+        # process_name.exe
+        tmp_name = f'{tmp_name}.exe'
+    elif platform.startswith('darwin'):
+        tmp_name = f"{tmp_name}.app"
+
+    for proc in psutil.process_iter():
+        try:
+            if proc.name().lower() == tmp_name.lower():
+                return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    return False
 
 @app.route('/close_driver', methods=['POST'])
 def handle_close_request():
@@ -453,12 +471,18 @@ class Application(tk.Frame):
             messagebox.showinfo("提示", f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 浏览器打开失败, 失败原因: {e}")
 
 
-root = tk.Tk()
-root.title('插件服务管理软件')
-root.protocol("WM_DELETE_WINDOW", on_closing)
-root.attributes('-fullscreen', True)
-root.bind("<Escape>", toggle_fullscreen)
+if not is_process_running('plugins_service_app'):
+    # Start your process here
+    root = tk.Tk()
+    root.title('插件服务管理软件')
+    root.protocol("WM_DELETE_WINDOW", on_closing)
+    root.attributes('-fullscreen', True)
+    root.bind("<Escape>", toggle_fullscreen)
 
-desktop_app = Application(master=root)
-desktop_app.mainloop()
+    desktop_app = Application(master=root)
+    desktop_app.mainloop()
+else:
+    print('The process is already running.')
+
+
 
