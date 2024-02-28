@@ -3,6 +3,7 @@ from flask import Flask, jsonify, request, json
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 import tkinter as tk
+import tkinter.font as font
 import pickle
 import requests
 import json
@@ -339,30 +340,30 @@ class Application(tk.Frame):
 
         self.start_button = tk.Button(self, text="启动服务")
         self.start_button["command"] = self.start_service
-        self.start_button.grid(row=1, column=0, pady=6, sticky='W')
+        self.start_button.grid(row=1, column=0, pady=16, sticky='W')
 
         self.port_label = tk.Label(self, text="服务端口: ")
         self.port_label.grid(row=1, column=1)
 
-        plugin_tips_label = tk.Label(self, fg="red", wraplength=300)
+        plugin_tips_label = tk.Label(self, fg="red", wraplength=600)
         plugin_tips_label["text"] = "【插件安装】会根据所选渠道自动在插件存放目录获取，运行前请确保正确存放插件"
-        plugin_tips_label.grid(row=2, column=0, columnspan=3, pady=6, sticky='W')
+        plugin_tips_label.grid(row=2, column=0, columnspan=3, pady=16, sticky='W')
 
         self.ext_browser_button = tk.Button(self, text="选择插件存放目录")
         self.ext_browser_button["command"] = self.browse_ext_file
-        self.ext_browser_button.grid(row=3, column=0, columnspan=3, pady=6, sticky='W')
+        self.ext_browser_button.grid(row=3, column=0, columnspan=3, pady=16, sticky='W')
 
         tips_label = tk.Label(self, fg="red")
         tips_label["text"] = "真实点击，在下方输入插件登录账号"
-        tips_label.grid(row=4, column=0, columnspan=3, pady=6, sticky='W')
+        tips_label.grid(row=4, column=0, columnspan=3, pady=16, sticky='W')
 
         self.cookie_path_button = tk.Button(self, text="选择Cookie缓存目录")
         self.cookie_path_button["command"] = self.cookie_path_file
-        self.cookie_path_button.grid(row=5, column=0, columnspan=3, pady=6, sticky='W')
+        self.cookie_path_button.grid(row=5, column=0, columnspan=3, pady=16, sticky='W')
 
         self.start_driver_button = tk.Button(self, text="打开浏览器")
         self.start_driver_button["command"] = self.start_driver
-        self.start_driver_button.grid(row=6, column=0, pady=6, sticky='W')
+        self.start_driver_button.grid(row=6, column=0, pady=16, sticky='W')
 
         # 取出所有选项名称
         option_names = [opt["name"] for opt in OPTION_TYPES]
@@ -370,16 +371,16 @@ class Application(tk.Frame):
         self.selected_option.set(option_names[0])
         self.option = OPTION_TYPES[0]
         self.option_menu = tk.OptionMenu(self, self.selected_option, *option_names, command=self.select_option)
-        self.option_menu.grid(row=6, column=1, pady=6, sticky='W')
+        self.option_menu.grid(row=6, column=1, pady=16, sticky='W')
 
         account_option = OPTION_TYPES[0]["account"][0]
         self.selected_account = tk.StringVar(self)
         self.selected_account.set(account_option)
         self.account_option_menu = tk.OptionMenu(self, self.selected_account, *OPTION_TYPES[0]["account"],  command=self.select_account_option)
-        self.account_option_menu.grid(row=6, column=2, pady=6, sticky='W')
+        self.account_option_menu.grid(row=6, column=2, pady=16, sticky='W')
 
         self.stop_button = tk.Button(self, text="停止程序", fg="red", command=self.stop_program)
-        self.stop_button.grid(row=7, column=0, pady=6, sticky='W')
+        self.stop_button.grid(row=7, column=0, pady=16, sticky='W')
 
         # 读取文件
         self.read_file()
@@ -454,10 +455,17 @@ class Application(tk.Frame):
 
 
 root = tk.Tk()
+# 获取默认字体对象
+default_font = font.nametofont("TkDefaultFont")
+# 设置字体大小为20
+default_font.configure(size=20)
+# 更新默认字体
+root.option_add("*Font", default_font)
 root.title('插件服务管理软件')
 root.protocol("WM_DELETE_WINDOW", on_closing)
 root.attributes('-fullscreen', True)
 root.bind("<Escape>", toggle_fullscreen)
+
 
 desktop_app = Application(master=root)
 desktop_app.mainloop()

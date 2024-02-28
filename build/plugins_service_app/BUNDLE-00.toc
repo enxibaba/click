@@ -1,3 +1,0 @@
-([('plugins_service_app',
-   '/Users/enxibaba/PycharmProjects/plugins_service_app/dist/plugins_service_app',
-   'EXECUTABLE')],)
