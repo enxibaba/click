@@ -41,7 +41,9 @@ OPTION_TYPES = [
         "type": 5,
         "name": "PDD开方",
         "url": "https://mms.pinduoduo.com/login",
-        "account": ["dian1", "dian2", "dian3", "dian4"],
+        "account": ["云主机3", "云主机4", "云主机5", "云主机6", "云主机7", "云主机8", "云主机9", "云主机10", "云主机11",
+                    "云主机12", "云主机13", "云主机14", "云主机15", "云主机16", "云主机17", "云主机18", "云主机19", "云主机20",
+                    "云主机21", "云主机22", "云主机23"],
         "extension_path": ["PDD_Auto_Bot.crx"]
     }
 ]
@@ -58,11 +60,14 @@ FIND_TYPES = {
     "partial_link_text": By.PARTIAL_LINK_TEXT
 }
 
-def toggle_fullscreen(event=None):
+
+def toggle_fullscreen():
     root.attributes("-fullscreen", False)
+
 
 def on_closing():
     desktop_app.stop_program()
+
 
 def request_data(path, ports, data):
     headers = {'Content-Type': 'application/json'}
@@ -135,6 +140,7 @@ def close_all_driver():
         print(f"Error occurred while quitting the driver: {str(e)}")
     return is_closed
 
+
 def is_process_running(process_name):
     tmp_name = process_name
     platform = sys.platform
@@ -151,6 +157,7 @@ def is_process_running(process_name):
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             pass
     return False
+
 
 @app.route('/close_driver', methods=['POST'])
 def handle_close_request():
@@ -394,7 +401,8 @@ class Application(tk.Frame):
         account_option = OPTION_TYPES[0]["account"][0]
         self.selected_account = tk.StringVar(self)
         self.selected_account.set(account_option)
-        self.account_option_menu = tk.OptionMenu(self, self.selected_account, *OPTION_TYPES[0]["account"],  command=self.select_account_option)
+        self.account_option_menu = tk.OptionMenu(self, self.selected_account, *OPTION_TYPES[0]["account"],
+                                                 command=self.select_account_option)
         self.account_option_menu.grid(row=6, column=2, pady=16, sticky='W')
 
         self.stop_button = tk.Button(self, text="停止程序", fg="red", command=self.stop_program)
@@ -462,14 +470,17 @@ class Application(tk.Frame):
         if extension_path and len(extension_path) > 0 and self.ext_path_entry:
             full_extension_paths = [f"{self.ext_path_entry}/{path}" for path in extension_path]
 
-        post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': full_extension_paths}
+        post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path,
+                     'extension_path': full_extension_paths}
         response = create_driver(post_data)
 
         try:
             if not response.get('success'):
-                messagebox.showinfo("提示", f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 失败原因: {response.get('message')}")
+                messagebox.showinfo("提示",
+                                    f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 失败原因: {response.get('message')}")
         except Exception as e:
-            messagebox.showinfo("提示", f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 浏览器打开失败, 失败原因: {e}")
+            messagebox.showinfo("提示",
+                                f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 浏览器打开失败, 失败原因: {e}")
 
 
 if not is_process_running('plugins_service_app'):
@@ -490,5 +501,3 @@ if not is_process_running('plugins_service_app'):
     desktop_app.mainloop()
 else:
     print('The process is already running.')
-
-
