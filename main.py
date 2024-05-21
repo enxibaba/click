@@ -23,6 +23,13 @@ server_thread = None
 # 浏览器选项
 OPTION_TYPES = [
     {
+        "type": 5,
+        "name": "PDD开方",
+        "url": "https://mms.pinduoduo.com/login",
+        "account": ["dian1", "dian2", "dian3", "dian4"],
+        "extension_path": ["PDD_Auto_Bot.crx"]
+    },
+    {
         "type": 1,
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
@@ -36,15 +43,6 @@ OPTION_TYPES = [
                "%2Flist.action",
         "account": ["李依", "徐颖", "周笔花", "李华芝", "段思配"],
         "extension_path": ["JD_Reviewer_Assistant.crx", "TM_Reviewer_Assistant.crx", "PDD_Reviewer_Assistant.crx"]
-    },
-    {
-        "type": 5,
-        "name": "PDD开方",
-        "url": "https://mms.pinduoduo.com/login",
-        "account": ["云主机3", "云主机4", "云主机5", "云主机6", "云主机7", "云主机8", "云主机9", "云主机10", "云主机11",
-                    "云主机12", "云主机13", "云主机14", "云主机15", "云主机16", "云主机17", "云主机18", "云主机19", "云主机20",
-                    "云主机21", "云主机22", "云主机23"],
-        "extension_path": ["PDD_Auto_Bot.crx"]
     }
 ]
 
