@@ -1,3 +1,4 @@
 #!/bin/bash
 
-pyinstaller --name=plugins_service_app --onefile --windowed main.py
+pyinstaller -w -F -n plugin_service main.py
+
