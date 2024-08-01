@@ -21,26 +21,32 @@ server_thread = None
 # 浏览器选项
 OPTION_TYPES = [
     {
-        "type": 5,
-        "name": "PDD开方",
-        "url": "https://mms.pinduoduo.com/login",
-        "account": ["dian1", "dian2", "dian3", "dian4"],
-        "extension_path": ["PDD_Auto_Bot.crx"]
-    },
-    {
         "type": 1,
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
-        "account": ["李依", "徐颖", "周笔花", "李华芝", "段思配", "肖丹", "刘梦莹"],
+        "account": ["实例1", "实例2", "实例3", "实例4"],
         "extension_path": ["Ali_Reviewer_Assistant.crx"]
     },
     {
         "type": 2,
         "name": "京东天猫PDD审方",
-        "url": "https://passport.shop.jd.com/login/index.action?ltype=loginout&ReturnUrl=https%3A%2F%2Frx.shop.jd.com"
-               "%2Flist.action",
-        "account": ["李依", "徐颖", "周笔花", "李华芝", "段思配"],
+        "url": "https://passport.shop.jd.com/login/index.action/jdm?ReturnUrl=https%3A%2F%2Frx.shop.jd.com",
+        "account": ["实例1", "实例2", "实例3", "实例4"],
         "extension_path": ["JD_Reviewer_Assistant.crx", "TM_Reviewer_Assistant.crx", "PDD_Reviewer_Assistant.crx"]
+    },
+    {
+        "type": 3,
+        "name": "美团审方",
+        "url": "'https://health.meituan.com/hospital#/prescriptionReviewList",
+        "account": ["实例1", "实例2", "实例3", "实例4"],
+        "extension_path": ["MEITUAN_Reviewer_Assistant.crx"]
+    },
+    {
+        "type": 5,
+        "name": "PDD开方",
+        "url": "https://mms.pinduoduo.com/login",
+        "account": ["实例1", "实例2", "实例3", "实例4"],
+        "extension_path": ["PDD_Auto_Bot.crx"]
     }
 ]
 
