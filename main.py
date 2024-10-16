@@ -24,8 +24,9 @@ OPTION_TYPES = [
         "type": 1,
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
-        "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
-                    "刘祥敏", "柴艾芳"],
+        "account": ["李华芝", "徐颖", "李治", "何敏", "周彩燕", "黄海霞", "章勇", "周笔花", "柴艾芳", "龙萼泉", "戴娇琴",
+                    "张毅", "杨凡", "肖诗敏", "陈轶",
+                    "山丽", "吴珊珊", "赵清连", "邹东燕"],
         "extension_path": ["Ali_Reviewer_Assistant.crx"]
     },
     {
@@ -33,7 +34,7 @@ OPTION_TYPES = [
         "name": "京东天猫PDD审方",
         "url": "https://passport.shop.jd.com/login/index.action/jdm?ReturnUrl=https%3A%2F%2Frx.shop.jd.com",
         "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
-                    "刘祥敏", "柴艾芳"],
+                    "许力", "柴艾芳"],
         "extension_path": ["JD_Reviewer_Assistant.crx", "TM_Reviewer_Assistant.crx", "PDD_Reviewer_Assistant.crx"]
     },
     {
@@ -41,7 +42,7 @@ OPTION_TYPES = [
         "name": "美团审方",
         "url": "'https://health.meituan.com/hospital#/prescriptionReviewList",
         "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
-                    "刘祥敏", "柴艾芳"],
+                    "许力", "柴艾芳"],
         "extension_path": ["MEITUAN_Reviewer_Assistant.crx"]
     },
     {
@@ -50,6 +51,13 @@ OPTION_TYPES = [
         "url": "https://mms.pinduoduo.com/login",
         "account": ["dian1", "dian2", "dian3", "dian4"],
         "extension_path": ["PDD_Auto_Bot.crx"]
+    },
+    {
+        "type": 6,
+        "name": "阿里中医开方",
+        "url": "https://app.alihealth.cn/prescriptionplatform_v2",
+        "account": ["dian1", "dian2", "dian3", "dian4"],
+        "extension_path": ["Ali_Chinese_Assistant.crx"]
     }
 ]
 
