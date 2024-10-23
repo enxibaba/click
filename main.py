@@ -1,9 +1,10 @@
 import threading
+
+import ttkbootstrap as tk
+from ttkbootstrap.constants import *
 from flask import Flask, jsonify, request, json
 from selenium import webdriver
 from selenium.webdriver.common.by import By
-import tkinter as tk
-import tkinter.font as font
 import pickle
 import requests
 import json
@@ -11,6 +12,7 @@ from threading import Thread
 from tkinter import messagebox, filedialog
 from gevent.pywsgi import WSGIServer
 from flask_cors import CORS
+
 
 app = Flask(__name__)
 CORS(app)
@@ -24,9 +26,7 @@ OPTION_TYPES = [
         "type": 1,
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
-        "account": ["李华芝", "徐颖", "李治", "何敏", "周彩燕", "黄海霞", "章勇", "周笔花", "柴艾芳", "龙萼泉", "戴娇琴",
-                    "张毅", "杨凡", "肖诗敏", "陈轶",
-                    "山丽", "吴珊珊", "赵清连", "邹东燕"],
+        "account": [],
         "extension_path": ["Ali_Reviewer_Assistant.crx"]
     },
     {
@@ -148,25 +148,6 @@ def close_all_driver():
         is_closed = False
         print(f"Error occurred while quitting the driver: {str(e)}")
     return is_closed
-
-
-# def is_process_running(process_name):
-#     tmp_name = process_name
-#     platform = sys.platform
-#     if platform.startswith('win'):
-#         # process_name.exe
-#         tmp_name = f'{tmp_name}.exe'
-#     elif platform.startswith('darwin'):
-#         tmp_name = f"{tmp_name}.app"
-#
-#     for proc in psutil.process_iter():
-#         try:
-#             if proc.name().lower() == tmp_name.lower():
-#                 return True
-#         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-#             pass
-#     return False
-
 
 @app.route('/close_driver', methods=['POST'])
 def handle_close_request():
@@ -300,8 +281,10 @@ class ServerThread(Thread):
 class Application(tk.Frame):
     def __init__(self, master=None):
         super().__init__(master)
+        self.read_ali_option()
         self.start_driver_button = None
         self.port_label = None
+        self.setting_button = None
         self.stop_button = None
         self.start_button = None
         self.stop_button = None
@@ -338,9 +321,34 @@ class Application(tk.Frame):
     def select_account_option(self, account_name):
         self.selected_account.set(account_name)
 
-    def read_file(self):
+    def start_service(self):
+        global port
+        global server_thread
+        server_thread = ServerThread(app)
+        server_thread.start()
+        if server_thread.is_alive():
+            print(f'Server started at port {port}')
+        else:
+            port = None
+        self.port_label["text"] = f'服务端口: {port}'
 
-        # 尝试从文件中加载路径
+    def setting_action(self):
+        settings_window = tk.Toplevel()
+        settings_window.title("设置")
+        settings_window.geometry("500x200")
+
+        label1 = tk.Label(settings_window, text="插件目录: ")
+        label1.grid(row=1, column=0, pady=16, sticky='W')
+
+        self.ext_browser_button = tk.Button(settings_window, text="选择插件存放目录", command=self.browse_ext_file)
+        self.ext_browser_button.grid(row=1, column=1, columnspan=3)
+
+        label2 = tk.Label(settings_window, text="Cookie目录: ")
+        label2.grid(row=2, column=0)
+
+        self.cookie_path_button = tk.Button(settings_window, text="选择Cookie缓存目录", command=self.cookie_path_file)
+        self.cookie_path_button.grid(row=2, column=1, columnspan=3, pady=16, sticky='W')
+
         try:
             with open('ext_path.pkl', 'rb') as f:
                 ext_path = pickle.load(f)
@@ -359,66 +367,52 @@ class Application(tk.Frame):
         except FileNotFoundError:
             pass
 
-    def start_service(self):
-        global port
-        global server_thread
-        server_thread = ServerThread(app)
-        server_thread.start()
-        if server_thread.is_alive():
-            print(f'Server started at port {port}')
-        else:
-            port = None
-        self.port_label["text"] = f'服务端口: {port}'
+    def read_ali_option(self):
+        names = []
+        with open('names.txt', 'r', encoding='utf-8') as file:
+            for line in file:
+                # 去除每行的首尾空白字符（包括换行符）
+                name = line.strip()
+                # 将名字添加到列表中
+                names.append(name)
+        OPTION_TYPES[0]["account"] = names
+
 
     def create_widgets(self):
 
-        self.start_button = tk.Button(self, text="启动服务")
+        self.start_button = tk.Button(self, text="启动服务", bootstyle=SUCCESS)
         self.start_button["command"] = self.start_service
         self.start_button.grid(row=1, column=0, pady=16, sticky='W')
 
-        self.port_label = tk.Label(self, text="服务端口: ")
+        self.port_label = tk.Label(self, text="服务端口: ", bootstyle=DANGER)
         self.port_label.grid(row=1, column=1)
 
-        plugin_tips_label = tk.Label(self, fg="red", wraplength=600)
-        plugin_tips_label["text"] = "【插件安装】会根据所选渠道自动在插件存放目录获取，运行前请确保正确存放插件"
-        plugin_tips_label.grid(row=2, column=0, columnspan=3, pady=16, sticky='W')
+        self.setting_button = tk.Button(self, text="设置运行目录")
+        self.setting_button["command"] = self.setting_action
+        self.setting_button.grid(row=2, column=0, columnspan=3, pady=16, sticky='W')
 
-        self.ext_browser_button = tk.Button(self, text="选择插件存放目录")
-        self.ext_browser_button["command"] = self.browse_ext_file
-        self.ext_browser_button.grid(row=3, column=0, columnspan=3, pady=16, sticky='W')
 
-        tips_label = tk.Label(self, fg="red")
-        tips_label["text"] = "真实点击，在下方输入插件登录账号"
-        tips_label.grid(row=4, column=0, columnspan=3, pady=16, sticky='W')
-
-        self.cookie_path_button = tk.Button(self, text="选择Cookie缓存目录")
-        self.cookie_path_button["command"] = self.cookie_path_file
-        self.cookie_path_button.grid(row=5, column=0, columnspan=3, pady=16, sticky='W')
-
-        self.start_driver_button = tk.Button(self, text="打开浏览器")
+        self.start_driver_button = tk.Button(self, text="打开浏览器", bootstyle="outline")
         self.start_driver_button["command"] = self.start_driver
-        self.start_driver_button.grid(row=6, column=0, pady=16, sticky='W')
+        self.start_driver_button.grid(row=3, column=0, pady=16, sticky='W')
 
         # 取出所有选项名称
         option_names = [opt["name"] for opt in OPTION_TYPES]
         self.selected_option = tk.StringVar(self)
         self.selected_option.set(option_names[0])
         self.option = OPTION_TYPES[0]
-        self.option_menu = tk.OptionMenu(self, self.selected_option, *option_names, command=self.select_option)
-        self.option_menu.grid(row=6, column=1, pady=16, sticky='W')
+        self.option_menu = tk.OptionMenu(self, self.selected_option, *option_names, command=self.select_option, bootstyle="outline")
+        self.option_menu.grid(row=3, column=1, pady=16, padx=10, sticky='W')
 
         account_option = OPTION_TYPES[0]["account"][0]
         self.selected_account = tk.StringVar(self)
         self.selected_account.set(account_option)
         self.account_option_menu = tk.OptionMenu(self, self.selected_account, *OPTION_TYPES[0]["account"],
-                                                 command=self.select_account_option)
-        self.account_option_menu.grid(row=6, column=2, pady=16, sticky='W')
+                                                 command=self.select_account_option, bootstyle="outline")
+        self.account_option_menu.grid(row=3, column=2, pady=16, sticky='W')
 
-        self.stop_button = tk.Button(self, text="停止程序", fg="red", command=self.stop_program)
-        self.stop_button.grid(row=7, column=0, pady=16, sticky='W')
-
-        # 读取文件
-        self.read_file()
+        self.stop_button = tk.Button(self, text="停止程序", command=self.stop_program, bootstyle=DANGER)
+        self.stop_button.grid(row=4, column=0, pady=16, sticky='W')
 
     def browse_ext_file(self):
         folder_path = filedialog.askdirectory()
@@ -492,16 +486,10 @@ class Application(tk.Frame):
                                 f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 浏览器打开失败, 失败原因: {e}")
 
 
-root = tk.Tk()
-# 获取默认字体对象
-default_font = font.nametofont("TkDefaultFont")
-# 设置字体大小为20
-default_font.configure(size=20)
-# 更新默认字体
-root.option_add("*Font", default_font)
+root = tk.Window()
 root.title('插件服务管理软件')
 root.protocol("WM_DELETE_WINDOW", on_closing)
-root.minsize(800, 600)
+root.minsize(400, 300)
 
 desktop_app = Application(master=root)
 desktop_app.mainloop()
