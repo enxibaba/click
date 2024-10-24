@@ -2,6 +2,7 @@ import threading
 
 import ttkbootstrap as tk
 from ttkbootstrap.constants import *
+from tkinter import ttk
 from flask import Flask, jsonify, request, json
 from selenium import webdriver
 from selenium.webdriver.common.by import By
@@ -307,19 +308,17 @@ class Application(tk.Frame):
         self.create_widgets()
 
     # 选项类型选择回调函数
-    def select_option(self, option_name):
-        option = next((opt for opt in OPTION_TYPES if opt["name"] == option_name), None)
-        if option is not None:
-            self.option = option
-            self.account_option_menu["menu"].delete(0, "end")
+    def select_option(self, event):
+        selected_option_index = self.option_menu.current()
+        accounts = OPTION_TYPES[selected_option_index]["account"]
+        self.update_account_options(accounts)
 
-            for account in self.option["account"]:
-                self.account_option_menu["menu"].add_command(label=account, command=lambda
-                    account_name=account: self.select_account_option(account_name))
-            self.select_account_option(self.option["account"][0])
+    def update_account_options(self, new_accounts):
+        self.account_option_menu['values'] = new_accounts
+        self.selected_account.set(new_accounts[0])  # 设置默
 
-    def select_account_option(self, account_name):
-        self.selected_account.set(account_name)
+    def select_account_option(self, event):
+        print("Selected account option:", self.selected_account.get())
 
     def start_service(self):
         global port
@@ -377,7 +376,6 @@ class Application(tk.Frame):
                 names.append(name)
         OPTION_TYPES[0]["account"] = names
 
-
     def create_widgets(self):
 
         self.start_button = tk.Button(self, text="启动服务", bootstyle=SUCCESS)
@@ -397,19 +395,21 @@ class Application(tk.Frame):
         self.start_driver_button.grid(row=3, column=0, pady=16, sticky='W')
 
         # 取出所有选项名称
+
         option_names = [opt["name"] for opt in OPTION_TYPES]
         self.selected_option = tk.StringVar(self)
-        self.selected_option.set(option_names[0])
-        self.option = OPTION_TYPES[0]
-        self.option_menu = tk.OptionMenu(self, self.selected_option, *option_names, command=self.select_option, bootstyle="outline")
+        self.selected_option.set(option_names[0])  # 设置默认值
+        self.option_menu = ttk.Combobox(self, textvariable=self.selected_option, values=option_names, width=12, state='readonly')
         self.option_menu.grid(row=3, column=1, pady=16, padx=10, sticky='W')
+        self.option_menu.bind('<<ComboboxSelected>>', self.select_option)
 
-        account_option = OPTION_TYPES[0]["account"][0]
+
         self.selected_account = tk.StringVar(self)
-        self.selected_account.set(account_option)
-        self.account_option_menu = tk.OptionMenu(self, self.selected_account, *OPTION_TYPES[0]["account"],
-                                                 command=self.select_account_option, bootstyle="outline")
+        self.selected_account.set(OPTION_TYPES[0]["account"][0])
+        self.account_option_menu = ttk.Combobox(self, textvariable=self.selected_account, values=OPTION_TYPES[0]["account"], width=6, state='readonly')
         self.account_option_menu.grid(row=3, column=2, pady=16, sticky='W')
+        self.account_option_menu.bind('<<ComboboxSelected>>', self.select_account_option)
+
 
         self.stop_button = tk.Button(self, text="停止程序", command=self.stop_program, bootstyle=DANGER)
         self.stop_button.grid(row=4, column=0, pady=16, sticky='W')
