@@ -305,12 +305,14 @@ class Application(tk.Frame):
 
         self.master = master
         self.pack()
+        self.readFileInfo()
         self.create_widgets()
 
     # 选项类型选择回调函数
     def select_option(self, event):
         selected_option_index = self.option_menu.current()
         accounts = OPTION_TYPES[selected_option_index]["account"]
+        self.option = OPTION_TYPES[selected_option_index]
         self.update_account_options(accounts)
 
     def update_account_options(self, new_accounts):
@@ -330,6 +332,21 @@ class Application(tk.Frame):
         else:
             port = None
         self.port_label["text"] = f'服务端口: {port}'
+
+    def readFileInfo(self):
+        try:
+            with open('ext_path.pkl', 'rb') as f:
+                ext_path = pickle.load(f)
+                self.ext_path_entry = ext_path
+        except FileNotFoundError:
+            pass
+
+        try:
+            with open('cookie_path.pkl', 'rb') as f:
+                cookie_path = pickle.load(f)
+                self.cookie_path_entry = cookie_path
+        except FileNotFoundError:
+            pass
 
     def setting_action(self):
         settings_window = tk.Toplevel()
@@ -402,6 +419,7 @@ class Application(tk.Frame):
         self.option_menu = ttk.Combobox(self, textvariable=self.selected_option, values=option_names, width=12, state='readonly')
         self.option_menu.grid(row=3, column=1, pady=16, padx=10, sticky='W')
         self.option_menu.bind('<<ComboboxSelected>>', self.select_option)
+        self.option = OPTION_TYPES[0]
 
 
         self.selected_account = tk.StringVar(self)
