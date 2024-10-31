@@ -22,6 +22,7 @@ exe = EXE(
     a.datas,
     [],
     name='plugin_service',
+    icon='icon.ico',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

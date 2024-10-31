@@ -1,4 +1,5 @@
 import threading
+from datetime import datetime, time, timedelta
 
 import ttkbootstrap as tk
 from ttkbootstrap.constants import *
@@ -13,7 +14,6 @@ from threading import Thread
 from tkinter import messagebox, filedialog
 from gevent.pywsgi import WSGIServer
 from flask_cors import CORS
-
 
 app = Flask(__name__)
 CORS(app)
@@ -127,7 +127,7 @@ def click_element(driver, find_type, find_value):
 def close_driver(name):
     global driver_map
     try:
-        driver = driver_map[name]
+        driver = driver_map[name]['driver']
         driver.quit()
         del driver_map[name]
         is_closed = True
@@ -141,7 +141,7 @@ def close_all_driver():
     global driver_map
     try:
         for key in driver_map:
-            driver = driver_map[key]
+            driver = driver_map[key]['driver']
             driver.quit()
         driver_map = {}
         is_closed = True
@@ -185,7 +185,7 @@ def simulate_click():
     if driver_name not in driver_map:
         return jsonify({"success": False, "code": 200, "message": "没有对应的driver"})
     # 获取对应的 driver 实例
-    driver = driver_map[driver_name]
+    driver = driver_map[driver_name]['driver']
 
     try:
         is_clicked = click_element(driver, find_type, find_value)
@@ -252,12 +252,27 @@ def create_driver(post_data):
     # 判断页面是否打开
     if len(driver.window_handles) > 0:
         # 将 driver 保存到 driver_map 中
-        driver_map[driver_name] = driver
+        driver_map[driver_name] = {
+            'driver': driver,
+            'data': post_data,
+            'last_time': datetime.now()
+        }
 
         return {"success": True, 'code': 200, 'message': f'创建成功！'}
     else:
         return {"success": False, "code": 200, "message": "打开页面失败"}
 
+
+def check_and_refresh_drivers():
+    global driver_map
+    current_time = datetime.now()
+    
+    for driver_name, driver_info in list(driver_map.items()):
+        time_diff = current_time - driver_info['last_time']
+        if time_diff > timedelta(minutes=5):
+            print(f"Refreshing driver for {driver_name}")
+            # Create new driver with stored data
+            create_driver(driver_info['data'])
 
 class ServerThread(Thread):
     def __init__(self, flask_app):
@@ -270,8 +285,19 @@ class ServerThread(Thread):
         global port
         # 获取随机的可用端口号
         port = 9911
+
+         # Start the checker thread
+        self.checker_thread = threading.Timer(60, self.run_checker)  # 600 seconds = 10 minutes
+        self.checker_thread.daemon = True  # Make it a daemon thread
+        self.checker_thread.start()
+
         self.http_server = WSGIServer(('127.0.0.1', port), app)
         self.http_server.serve_forever()
+
+    def run_checker(self):
+        while True:
+            check_and_refresh_drivers()
+            time.sleep(60)  # Wait 10 minutes before next check
 
     def shutdown(self):
         print("Shutting down the server...")
@@ -406,7 +432,6 @@ class Application(tk.Frame):
         self.setting_button["command"] = self.setting_action
         self.setting_button.grid(row=2, column=0, columnspan=3, pady=16, sticky='W')
 
-
         self.start_driver_button = tk.Button(self, text="打开浏览器", bootstyle="outline")
         self.start_driver_button["command"] = self.start_driver
         self.start_driver_button.grid(row=3, column=0, pady=16, sticky='W')
@@ -506,6 +531,7 @@ class Application(tk.Frame):
 
 root = tk.Window()
 root.title('插件服务管理软件')
+root.iconbitmap('icon.ico')
 root.protocol("WM_DELETE_WINDOW", on_closing)
 root.minsize(400, 300)
 
