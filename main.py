@@ -14,6 +14,7 @@ from threading import Thread
 from tkinter import messagebox, filedialog
 from gevent.pywsgi import WSGIServer
 from flask_cors import CORS
+from queue import Queue
 
 app = Flask(__name__)
 CORS(app)
@@ -74,6 +75,8 @@ FIND_TYPES = {
     "partial_link_text": By.PARTIAL_LINK_TEXT
 }
 
+# 添加全局队列用于线程间通信
+driver_result_queue = Queue()
 
 def on_closing():
     desktop_app.stop_program()
@@ -263,16 +266,21 @@ def create_driver(post_data):
         return {"success": False, "code": 200, "message": "打开页面失败"}
 
 
-def check_and_refresh_drivers():
-    global driver_map
-    current_time = datetime.now()
-    
-    for driver_name, driver_info in list(driver_map.items()):
-        time_diff = current_time - driver_info['last_time']
-        if time_diff > timedelta(minutes=5):
-            print(f"Refreshing driver for {driver_name}")
-            # Create new driver with stored data
-            create_driver(driver_info['data'])
+def create_driver_thread(post_data):
+    """在后台线程中创建driver"""
+    try:
+        # 调用原来的create_driver函数创建浏览器
+        result = create_driver(post_data)
+        # 将结果放入队列
+        driver_result_queue.put(result)
+    except Exception as e:
+        # 如果发生异常，将错误信息放入队列
+        driver_result_queue.put({
+            "success": False,
+            "code": 200,
+            "message": f"创建浏览器时发生错误: {str(e)}"
+        })
+
 
 class ServerThread(Thread):
     def __init__(self, flask_app):
@@ -286,18 +294,8 @@ class ServerThread(Thread):
         # 获取随机的可用端口号
         port = 9911
 
-         # Start the checker thread
-        self.checker_thread = threading.Timer(60, self.run_checker)  # 600 seconds = 10 minutes
-        self.checker_thread.daemon = True  # Make it a daemon thread
-        self.checker_thread.start()
-
         self.http_server = WSGIServer(('127.0.0.1', port), app)
         self.http_server.serve_forever()
-
-    def run_checker(self):
-        while True:
-            check_and_refresh_drivers()
-            time.sleep(60)  # Wait 10 minutes before next check
 
     def shutdown(self):
         print("Shutting down the server...")
@@ -318,9 +316,12 @@ class Application(tk.Frame):
         self.port = None
         self.ext_browser_button = None
         self.ext_path_entry = None
+        self.host_name = None
 
         self.cookie_path_button = None
         self.cookie_path_entry = None
+        self.host_name_input = None
+        
 
         self.option_menu = None
         self.option = None
@@ -360,36 +361,74 @@ class Application(tk.Frame):
         self.port_label["text"] = f'服务端口: {port}'
 
     def readFileInfo(self):
+        # 读取插件路径
         try:
             with open('ext_path.pkl', 'rb') as f:
                 ext_path = pickle.load(f)
                 self.ext_path_entry = ext_path
         except FileNotFoundError:
             pass
-
+        
+        # 读取cookie路径
         try:
             with open('cookie_path.pkl', 'rb') as f:
                 cookie_path = pickle.load(f)
                 self.cookie_path_entry = cookie_path
         except FileNotFoundError:
             pass
+        
+        # 读取主机名
+        try:
+            with open('host_name.pkl', 'rb') as f:
+                host_name = pickle.load(f)
+                self.host_name = host_name
+        except FileNotFoundError:
+            pass
+    
+    # 保存主机名
+    def save_host_name(self):
+        with open('host_name.pkl', 'wb') as f:
+            host_name_str = self.host_name_input.get().strip()
+            print(host_name_str)
+            if host_name_str:
+                self.host_name = host_name_str
+                pickle.dump(host_name_str, f)
+                messagebox.showinfo("提示", "主机名保存成功")
+            else:
+                # 如果host_name为空，则提示
+                messagebox.showinfo("提示", "主机名不能为空")
 
+    # 设置运行目录
     def setting_action(self):
         settings_window = tk.Toplevel()
         settings_window.title("设置")
-        settings_window.geometry("500x200")
+        settings_window.geometry("500x400")
 
         label1 = tk.Label(settings_window, text="插件目录: ")
-        label1.grid(row=1, column=0, pady=16, sticky='W')
+        label1.grid(row=1, column=0, padx=16, pady=16)
 
         self.ext_browser_button = tk.Button(settings_window, text="选择插件存放目录", command=self.browse_ext_file)
-        self.ext_browser_button.grid(row=1, column=1, columnspan=3)
+        self.ext_browser_button.grid(row=1, column=1, columnspan=3, sticky='W')
 
         label2 = tk.Label(settings_window, text="Cookie目录: ")
-        label2.grid(row=2, column=0)
+        label2.grid(row=2, column=0, padx=16)
 
         self.cookie_path_button = tk.Button(settings_window, text="选择Cookie缓存目录", command=self.cookie_path_file)
         self.cookie_path_button.grid(row=2, column=1, columnspan=3, pady=16, sticky='W')
+
+        label3 = tk.Label(settings_window, text="主机名: ")
+        label3.grid(row=3, column=0, padx=16)
+
+        self.host_name_input = tk.Entry(settings_window)
+        self.host_name_input.grid(row=3, column=1, columnspan=3, pady=16, sticky='W')
+
+        if self.host_name:
+            self.host_name_input.insert(0, self.host_name)
+
+        self.save_button = tk.Button(settings_window, text="保存主机名称", command=self.save_host_name)
+        self.save_button.grid(row=4, column=1, pady=16, sticky='W')
+
+        
 
         try:
             with open('ext_path.pkl', 'rb') as f:
@@ -498,35 +537,75 @@ class Application(tk.Frame):
         if account is None:
             messagebox.showinfo("提示", "请先选择插件登录账号")
             return
+        
+        # 获取插件路径
+        ext_path = self.ext_path_entry
+        if ext_path is None:
+            messagebox.showinfo("提示", "请先选择插件存放目录")
+            return
 
+        # 获取cookie路径
         cookie_path = self.cookie_path_entry
-
         if cookie_path is None:
             messagebox.showinfo("提示", "请先选择Cookie缓存目录")
+            return
+        
+        host_name = self.host_name
+        if host_name is None:
+            messagebox.showinfo("提示", "请先设置主机名")
             return
 
         option_type = self.option["type"]
         url = self.option["url"]
-
         full_extension_paths = None
-
         extension_path = self.option["extension_path"]
 
-        # 判断 extension_path 数组是否有值
         if extension_path and len(extension_path) > 0 and self.ext_path_entry:
             full_extension_paths = [f"{self.ext_path_entry}/{path}" for path in extension_path]
 
-        post_data = {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path,
-                     'extension_path': full_extension_paths}
-        response = create_driver(post_data)
+        post_data = {
+            'account': account,
+            'type': option_type,
+            'url': url,
+            'cookie_path': cookie_path,
+            'extension_path': full_extension_paths
+        }
 
+        # 禁用按钮，防止重复点击
+        self.start_driver_button.configure(state='disabled')
+        self.start_driver_button.configure(text='浏览器启动中...')
+
+        # 在后台线程中创建driver
+        Thread(target=create_driver_thread, args=(post_data,), daemon=True).start()
+        
+        # 开始检查结果
+        self.after(100, lambda: self.check_driver_result(account))
+
+
+    def check_driver_result(self, account):
+        """检查driver创建结果并更新UI"""
         try:
-            if not response.get('success'):
-                messagebox.showinfo("提示",
-                                    f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 失败原因: {response.get('message')}")
+            if not driver_result_queue.empty():
+                result = driver_result_queue.get_nowait()
+                # 恢复按钮状态
+                self.start_driver_button.configure(state='normal')
+                self.start_driver_button.configure(text='打开浏览器')
+                
+                if not result.get('success'):
+                    messagebox.showinfo("提示",
+                        f"渠道：{self.selected_option.get()} 账号：{account} 浏览器打开失败, "
+                        f"失败原因: {result.get('message')}")
+                return
+            
+            # 继续检查结果
+            self.after(100, lambda: self.check_driver_result(account))
         except Exception as e:
+            # 发生错误时恢复按钮状态
+            self.start_driver_button.configure(state='normal')
+            self.start_driver_button.configure(text='打开浏览器')
             messagebox.showinfo("提示",
-                                f"渠道：{self.selected_option} 账号：{account} 浏览器打开失败, 浏览器打开失败, 失败原因: {e}")
+                f"渠道：{self.selected_option.get()} 账号：{account} "
+                f"浏览器打开失败, 失败原因: {str(e)}")
 
 
 root = tk.Window()
