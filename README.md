@@ -1,12 +1,45 @@
+# 项目描述
 
-# 项目描述 
+-   插件服务软件，用来虚拟化浏览器对象，管理这些浏览器对象
 
-- 插件服务软件，用来虚拟化浏览器对象，管理这些浏览器对象
+## 注意事项
 
+1. Chrome 驱动配置
 
-### 注意事项
+    - 打包时需要替换 selenium.webdriver 中的参数
+    - 替换方法参考：https://zhuanlan.zhihu.com/p/609820002
 
-- 打包需要需要替换 selenium.webdriver 中的参数，替换方式： https://zhuanlan.zhihu.com/p/609820002
-- selenium==3.14 的限制是因为 Server2012系统的支持限制
-- pyinstaller -w -F -n plugin_service main.py
+2. 系统限制
 
+    - selenium 版本限制为 3.14 (Server2012 系统兼容性要求)
+    - 需要合适版本的 Chrome 浏览器
+
+3. 使用说明
+    - 首次使用需要在设置中配置插件目录和 Cookie 存储目录
+    - 需要设置正确的主机名以供插件使用
+    - 确保所需插件已放置在指定目录中
+
+## 项目结构
+
+-   `main.py`: 主程序入口，包含 GUI 实现
+-   `server.py`: 后端服务实现，处理浏览器实例管理
+-   `requirements.txt`: 项目依赖
+-   插件目录: 存放各平台对应的 Chrome 插件
+-   Cookie 目录: 存放各账号的浏览器数据
+
+## 开发说明
+
+1. 添加新平台支持
+
+    - 在 OPTION_TYPES 中添加平台配置
+    - 准备对应的 Chrome 插件
+    - 实现必要的自动化脚本
+
+2. API 扩展
+    - 在 server.py 中添加新的路由
+    - 实现对应的处理函数
+    - 更新 API 文档
+
+## 许可证
+
+[添加许可证信息]

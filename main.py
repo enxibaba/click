@@ -1,34 +1,25 @@
-import threading
-from datetime import datetime, time, timedelta
-
 import ttkbootstrap as tk
 from ttkbootstrap.constants import *
-from tkinter import ttk
-from flask import Flask, jsonify, request, json
-from selenium import webdriver
-from selenium.webdriver.common.by import By
+from tkinter import ttk, messagebox, filedialog
 import pickle
 import requests
-import json
 from threading import Thread
-from tkinter import messagebox, filedialog
-from gevent.pywsgi import WSGIServer
-from flask_cors import CORS
 from queue import Queue
+from server import ServerThread
+import threading  # 添加到文件开头
 
-app = Flask(__name__)
-CORS(app)
-driver_map = {}
-port = None
-server_thread = None
+# 添加配置
+CHECK_STATUS_URL = "http://example.com/api/check_status"  # 替换为实际的接口地址
+CHECK_INTERVAL = 300  # 检查间隔，5分钟
 
-# 浏览器选项
+# 浏览器选项配置
 OPTION_TYPES = [
     {
         "type": 1,
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
         "account": [],
+        "auto": True,
         "extension_path": ["Ali_Reviewer_Assistant.crx"]
     },
     {
@@ -37,14 +28,16 @@ OPTION_TYPES = [
         "url": "https://passport.shop.jd.com/login/index.action/jdm?ReturnUrl=https%3A%2F%2Frx.shop.jd.com",
         "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
                     "许力", "柴艾芳"],
+        "auto": False,
         "extension_path": ["JD_Reviewer_Assistant.crx", "TM_Reviewer_Assistant.crx", "PDD_Reviewer_Assistant.crx"]
     },
     {
         "type": 3,
         "name": "美团审方",
-        "url": "'https://health.meituan.com/hospital#/prescriptionReviewList",
+        "url": "https://health.meituan.com/hospital#/prescriptionReviewList",
         "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
                     "许力", "柴艾芳"],
+        "auto": False,
         "extension_path": ["MEITUAN_Reviewer_Assistant.crx"]
     },
     {
@@ -52,6 +45,7 @@ OPTION_TYPES = [
         "name": "PDD开方",
         "url": "https://mms.pinduoduo.com/login",
         "account": ["dian1", "dian2", "dian3", "dian4"],
+        "auto": False,
         "extension_path": ["PDD_Auto_Bot.crx"]
     },
     {
@@ -59,560 +53,481 @@ OPTION_TYPES = [
         "name": "阿里中医开方",
         "url": "https://app.alihealth.cn/prescriptionplatform_v2",
         "account": ["dian1", "dian2", "dian3", "dian4"],
+        "auto": False,
         "extension_path": ["Ali_Chinese_Assistant.crx"]
     }
 ]
 
-# 定义查找元素的方式
-FIND_TYPES = {
-    "id": By.ID,
-    "class": By.CLASS_NAME,
-    "css": By.CSS_SELECTOR,
-    "xpath": By.XPATH,
-    "name": By.NAME,
-    "tag_name": By.TAG_NAME,
-    "link_text": By.LINK_TEXT,
-    "partial_link_text": By.PARTIAL_LINK_TEXT
-}
-
-# 添加全局队列用于线程间通信
-driver_result_queue = Queue()
-
-def on_closing():
-    desktop_app.stop_program()
-
-
-def request_data(path, ports, data):
-    headers = {'Content-Type': 'application/json'}
-    url = f'http://127.0.0.1:{ports}/{path}'
-    json_data = json.dumps(data)
-    response = requests.post(url, data=json_data, headers=headers)
-    return response.json()
-
-
-def stop_all_threads():
-    print("Stopping all threads...")
-    for thread in threading.enumerate():
-        if thread is not threading.main_thread():
-            print(f"Stopping thread {thread.name}...")
-            if isinstance(thread, threading.Timer):
-                thread.cancel()
-            thread.join()
-            print(f"Thread {thread.name} has been stopped.")
-
-
-def is_browser_alive(driver):
-    try:
-        # 尝试执行一个无害的操作，如获取当前页面标题
-        return len(driver.window_handles) > 0
-    except Exception as e:
-        # 如果抛出异常，通常意味着浏览器已关闭或者连接断开
-        return False
-
-
-# 定义点击元素的函数
-def click_element(driver, find_type, find_value):
-    # 通过字典查找元素的方式
-    element = driver.find_element(FIND_TYPES[find_type], find_value)
-
-    # 在找到的元素上执行操作
-    try:
-        element.click()
-        print("点击成功！")
-        is_clicked = True
-    except Exception as e:
-        print("点击失败:", str(e))
-        is_clicked = False
-
-    return is_clicked
-
-
-def close_driver(name):
-    global driver_map
-    try:
-        driver = driver_map[name]['driver']
-        driver.quit()
-        del driver_map[name]
-        is_closed = True
-    except Exception as e:
-        is_closed = False
-        print(f"Error occurred while quitting the driver: {str(e)}")
-    return is_closed
-
-
-def close_all_driver():
-    global driver_map
-    try:
-        for key in driver_map:
-            driver = driver_map[key]['driver']
-            driver.quit()
-        driver_map = {}
-        is_closed = True
-    except Exception as e:
-        is_closed = False
-        print(f"Error occurred while quitting the driver: {str(e)}")
-    return is_closed
-
-@app.route('/close_driver', methods=['POST'])
-def handle_close_request():
-    json_data = request.get_json()
-    name = json_data.get('name')
-
-    if name not in driver_map:
-        return jsonify({"success": False, 'code': 200, 'message': f'{name} 没在driver_map中'})
-
-    is_close = close_driver(name)
-
-    if is_close:
-        return jsonify({"success": True, 'code': 200, 'message': '关闭成功！'})
-    else:
-        return jsonify({"success": False, "code": 200, 'message': '关闭失败'})
-
-
-@app.route('/simulate_click', methods=['POST'])
-def simulate_click():
-    # 获取参数值
-    json_data = request.get_json()
-    driver_name = json_data.get('name')
-    find_type = json_data.get('type')
-    find_value = json_data.get('selector')
-
-    global driver_map
-
-    # 校验参数值是否有值
-    for param in [driver_name, find_type, find_value]:
-        if not param:
-            return jsonify({"success": False, "code": 200, "message": f"{param}不能为空"})
-
-    # 校验 driver_map 中是否有 param_value 对应的 driver
-    if driver_name not in driver_map:
-        return jsonify({"success": False, "code": 200, "message": "没有对应的driver"})
-    # 获取对应的 driver 实例
-    driver = driver_map[driver_name]['driver']
-
-    try:
-        is_clicked = click_element(driver, find_type, find_value)
-        if is_clicked:
-            return jsonify({"success": True, 'code': 200, 'message': '点击成功！'})
-        else:
-            return jsonify({"success": False, "code": 200, 'message': '点击失败'})
-    except Exception as e:
-        # 返回包含错误码的 JSON 对象
-        return jsonify({"success": False, "code": 200, 'message': str(e)})
-
-
-def create_driver(post_data):
-    # 获取参数值 post_data {'account': account, 'type': option_type, 'url': url, 'cookie_path': cookie_path, 'extension_path': self.ext_path_entry}
-    account = post_data.get('account')
-    url = post_data.get('url')
-    option_type = post_data.get('type')
-    driver_name = f"{account}_{option_type}"
-    cookie_path_entry = post_data.get('cookie_path')
-    extension_paths = post_data.get('extension_path')
-
-    global driver_map
-
-    # 校验参数值是否有值
-    if not account:
-        return {"success": False, "code": 200, "message": f"插件登录账号{account}不能为空"}
-
-    # 校验 driver_map 中是否有 param_value 对应的 driver
-    if driver_name in driver_map:
-        close_driver(driver_name)
-
-    # 实例化 driver
-    try:
-        # 有些网站会在发送验证码时使用JavaScript来触发事件，所以需要禁用自动化控制
-        options = webdriver.ChromeOptions()
-
-        # 如果有扩展程序，则添加扩展程序
-        if extension_paths and len(extension_paths) > 0:
-            for extension in extension_paths:
-                options.add_extension(extension)
-        options.add_argument('user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, '
-                             'like Gecko) Chrome/109.0.0.0 Safari/537.36')
-        options.add_argument('--disable-blink-features=AutomationControlled')
-        options.add_argument(f"--user-data-dir={cookie_path_entry}/{driver_name}")
-        options.add_argument("--disable-gpu")  # 禁用 GPU 加速
-        # 以最高权限运行
-        options.add_argument('--no-sandbox')
-        options.add_argument('--disable-popup-blocking')  # 禁用弹出拦截
-        # 设置开发者模式启动，该模式下webdriver属性为正常值
-        options.add_experimental_option('excludeSwitches', ['enable-automation'])
-        options.add_experimental_option('useAutomationExtension', False)  #
-        driver = webdriver.Chrome(options=options)
-        driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
-        # 打开页面
-        driver.get(url)
-
-        info = {"account": account, "type": option_type}
-        script_string = f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));"
-        # 添加 cookie
-        driver.execute_script(script_string)
-    except Exception as e:
-        return {"success": False, "code": 200, "message": str(e)}
-
-    # 判断页面是否打开
-    if len(driver.window_handles) > 0:
-        # 将 driver 保存到 driver_map 中
-        driver_map[driver_name] = {
-            'driver': driver,
-            'data': post_data,
-            'last_time': datetime.now()
-        }
-
-        return {"success": True, 'code': 200, 'message': f'创建成功！'}
-    else:
-        return {"success": False, "code": 200, "message": "打开页面失败"}
-
-
-def create_driver_thread(post_data):
-    """在后台线程中创建driver"""
-    try:
-        # 调用原来的create_driver函数创建浏览器
-        result = create_driver(post_data)
-        # 将结果放入队列
-        driver_result_queue.put(result)
-    except Exception as e:
-        # 如果发生异常，将错误信息放入队列
-        driver_result_queue.put({
-            "success": False,
-            "code": 200,
-            "message": f"创建浏览器时发生错误: {str(e)}"
-        })
-
-
-class ServerThread(Thread):
-    def __init__(self, flask_app):
-        Thread.__init__(self)
-        self.http_server = None
-        self.ctx = flask_app.app_context()
-        self.ctx.push()
-
-    def run(self):
-        global port
-        # 获取随机的可用端口号
-        port = 9911
-
-        self.http_server = WSGIServer(('127.0.0.1', port), app)
-        self.http_server.serve_forever()
-
-    def shutdown(self):
-        print("Shutting down the server...")
-        self.http_server.stop()
-        print("Server has been shut down.")
 
 
 class Application(tk.Frame):
     def __init__(self, master=None):
         super().__init__(master)
-        self.read_ali_option()
+        self.master = master
+        self.server = None
+        self.host_name = None
+        self.ext_path_entry = None
+        self.cookie_path_entry = None
+        self.option = None
+        
+        # 初始化UI组件
         self.start_driver_button = None
         self.port_label = None
         self.setting_button = None
-        self.stop_button = None
-        self.start_button = None
-        self.stop_button = None
-        self.port = None
-        self.ext_browser_button = None
-        self.ext_path_entry = None
-        self.host_name = None
-
-        self.cookie_path_button = None
-        self.cookie_path_entry = None
-        self.host_name_input = None
+        self.selected_option = tk.StringVar()
+        self.selected_account = tk.StringVar()
         
-
-        self.option_menu = None
-        self.option = None
-        self.selected_option = None
-
-        self.account_option_menu = None
-        self.selected_account = None
-
-        self.master = master
+        # 添加自动上下线相关属性
+        self.auto_switch = tk.BooleanVar(value=False)
+        self.switch_timer = None
+        
         self.pack()
+        self.read_ali_option()
         self.readFileInfo()
         self.create_widgets()
+        self.select_option(None)
 
-    # 选项类型选择回调函数
-    def select_option(self, event):
-        selected_option_index = self.option_menu.current()
-        accounts = OPTION_TYPES[selected_option_index]["account"]
-        self.option = OPTION_TYPES[selected_option_index]
-        self.update_account_options(accounts)
 
-    def update_account_options(self, new_accounts):
-        self.account_option_menu['values'] = new_accounts
-        self.selected_account.set(new_accounts[0])  # 设置默
+    def create_widgets(self):
+        """创建UI组件"""
+        # 启动服务按钮
+        self.start_button = tk.Button(self, text="启动服务", bootstyle=SUCCESS)
+        self.start_button["command"] = self.start_service
+        self.start_button.grid(row=1, column=0, pady=16, sticky='W')
 
-    def select_account_option(self, event):
-        print("Selected account option:", self.selected_account.get())
+        # 端口显示标签
+        self.port_label = tk.Label(self, text="服务端口: ", bootstyle=DANGER)
+        self.port_label.grid(row=1, column=1)
 
-    def start_service(self):
-        global port
-        global server_thread
-        server_thread = ServerThread(app)
-        server_thread.start()
-        if server_thread.is_alive():
-            print(f'Server started at port {port}')
-        else:
-            port = None
-        self.port_label["text"] = f'服务端口: {port}'
+        # 设置按钮
+        self.setting_button = tk.Button(self, text="设置运行目录")
+        self.setting_button["command"] = self.setting_action
+        self.setting_button.grid(row=2, column=0, columnspan=3, pady=16, sticky='W')
+
+        # 浏览器启动按钮
+        self.start_driver_button = tk.Button(self, text="打开浏览器", bootstyle="outline")
+        self.start_driver_button["command"] = self.start_driver
+        self.start_driver_button.grid(row=3, column=0, pady=16, sticky='W')
+
+        # 选项下拉菜单
+        option_names = [opt["name"] for opt in OPTION_TYPES]
+        self.option_menu = ttk.Combobox(self, textvariable=self.selected_option, 
+                                      values=option_names, width=12, state='readonly')
+        self.option_menu.grid(row=3, column=1, pady=16, padx=10, sticky='W')
+        self.option_menu.bind('<<ComboboxSelected>>', self.select_option)
+        self.option = OPTION_TYPES[0]
+
+        # 账号下拉菜单
+        self.account_option_menu = ttk.Combobox(self, textvariable=self.selected_account,
+                                              values=OPTION_TYPES[0]["account"], width=6, state='readonly')
+        self.account_option_menu.grid(row=3, column=2, pady=16, sticky='W')
+
+        # 停止按钮
+        self.stop_button = tk.Button(self, text="停止程序", command=self.stop_program, bootstyle=DANGER)
+        self.stop_button.grid(row=4, column=0, pady=16, sticky='W')
+        
+        # 添加自动上下线开关
+        self.auto_switch_check = tk.Checkbutton(
+            self, 
+            text="自动上下线",
+            variable=self.auto_switch,
+            command=self.toggle_auto_switch
+        )
+        self.auto_switch_check.grid(row=4, column=1, pady=16, sticky='W')
+
+    def read_ali_option(self):
+        """读取阿里选项账号"""
+        try:
+            names = []
+            with open('names.txt', 'r', encoding='utf-8') as file:
+                for line in file:
+                    name = line.strip()
+                    if name:
+                        names.append(name)
+            OPTION_TYPES[0]["account"] = names if names else ["默认账号"]
+        except FileNotFoundError:
+            OPTION_TYPES[0]["account"] = ["默认账号"]
 
     def readFileInfo(self):
+        """读取保存的配置信息"""
         # 读取插件路径
         try:
             with open('ext_path.pkl', 'rb') as f:
-                ext_path = pickle.load(f)
-                self.ext_path_entry = ext_path
+                self.ext_path_entry = pickle.load(f)
         except FileNotFoundError:
             pass
         
         # 读取cookie路径
         try:
             with open('cookie_path.pkl', 'rb') as f:
-                cookie_path = pickle.load(f)
-                self.cookie_path_entry = cookie_path
+                self.cookie_path_entry = pickle.load(f)
         except FileNotFoundError:
             pass
         
         # 读取主机名
         try:
             with open('host_name.pkl', 'rb') as f:
-                host_name = pickle.load(f)
-                self.host_name = host_name
+                self.host_name = pickle.load(f)
         except FileNotFoundError:
             pass
-    
-    # 保存主机名
-    def save_host_name(self):
-        with open('host_name.pkl', 'wb') as f:
-            host_name_str = self.host_name_input.get().strip()
-            print(host_name_str)
-            if host_name_str:
-                self.host_name = host_name_str
-                pickle.dump(host_name_str, f)
-                messagebox.showinfo("提示", "主机名保存成功")
-            else:
-                # 如果host_name为空，则提示
-                messagebox.showinfo("提示", "主机名不能为空")
 
-    # 设置运行目录
     def setting_action(self):
+        """打开设置窗口"""
         settings_window = tk.Toplevel()
         settings_window.title("设置")
         settings_window.geometry("500x400")
 
+        # 插件目录设置
         label1 = tk.Label(settings_window, text="插件目录: ")
         label1.grid(row=1, column=0, padx=16, pady=16)
 
-        self.ext_browser_button = tk.Button(settings_window, text="选择插件存放目录", command=self.browse_ext_file)
+        self.ext_browser_button = tk.Button(settings_window, text="选择插件存放目录", 
+                                          command=self.browse_ext_file)
         self.ext_browser_button.grid(row=1, column=1, columnspan=3, sticky='W')
 
+        # Cookie目录设置
         label2 = tk.Label(settings_window, text="Cookie目录: ")
         label2.grid(row=2, column=0, padx=16)
 
-        self.cookie_path_button = tk.Button(settings_window, text="选择Cookie缓存目录", command=self.cookie_path_file)
+        self.cookie_path_button = tk.Button(settings_window, text="选择Cookie缓存目录", 
+                                          command=self.cookie_path_file)
         self.cookie_path_button.grid(row=2, column=1, columnspan=3, pady=16, sticky='W')
 
+        # 主机名设置
         label3 = tk.Label(settings_window, text="主机名: ")
         label3.grid(row=3, column=0, padx=16)
 
         self.host_name_input = tk.Entry(settings_window)
         self.host_name_input.grid(row=3, column=1, columnspan=3, pady=16, sticky='W')
-
         if self.host_name:
             self.host_name_input.insert(0, self.host_name)
 
-        self.save_button = tk.Button(settings_window, text="保存主机名称", command=self.save_host_name)
+        # 保存按钮
+        self.save_button = tk.Button(settings_window, text="保存主机名称", 
+                                   command=self.save_host_name)
         self.save_button.grid(row=4, column=1, pady=16, sticky='W')
 
-        
-
-        try:
-            with open('ext_path.pkl', 'rb') as f:
-                ext_path = pickle.load(f)
-                self.ext_path_entry = ext_path
-                if ext_path:
-                    self.ext_browser_button["text"] = ext_path
-        except FileNotFoundError:
-            pass
-
-        try:
-            with open('cookie_path.pkl', 'rb') as f:
-                cookie_path = pickle.load(f)
-                self.cookie_path_entry = cookie_path
-                if cookie_path:
-                    self.cookie_path_button["text"] = cookie_path
-        except FileNotFoundError:
-            pass
-
-    def read_ali_option(self):
-        names = []
-        with open('names.txt', 'r', encoding='utf-8') as file:
-            for line in file:
-                # 去除每行的首尾空白字符（包括换行符）
-                name = line.strip()
-                # 将名字添加到列表中
-                names.append(name)
-        OPTION_TYPES[0]["account"] = names
-
-    def create_widgets(self):
-
-        self.start_button = tk.Button(self, text="启动服务", bootstyle=SUCCESS)
-        self.start_button["command"] = self.start_service
-        self.start_button.grid(row=1, column=0, pady=16, sticky='W')
-
-        self.port_label = tk.Label(self, text="服务端口: ", bootstyle=DANGER)
-        self.port_label.grid(row=1, column=1)
-
-        self.setting_button = tk.Button(self, text="设置运行目录")
-        self.setting_button["command"] = self.setting_action
-        self.setting_button.grid(row=2, column=0, columnspan=3, pady=16, sticky='W')
-
-        self.start_driver_button = tk.Button(self, text="打开浏览器", bootstyle="outline")
-        self.start_driver_button["command"] = self.start_driver
-        self.start_driver_button.grid(row=3, column=0, pady=16, sticky='W')
-
-        # 取出所有选项名称
-
-        option_names = [opt["name"] for opt in OPTION_TYPES]
-        self.selected_option = tk.StringVar(self)
-        self.selected_option.set(option_names[0])  # 设置默认值
-        self.option_menu = ttk.Combobox(self, textvariable=self.selected_option, values=option_names, width=12, state='readonly')
-        self.option_menu.grid(row=3, column=1, pady=16, padx=10, sticky='W')
-        self.option_menu.bind('<<ComboboxSelected>>', self.select_option)
-        self.option = OPTION_TYPES[0]
-
-
-        self.selected_account = tk.StringVar(self)
-        self.selected_account.set(OPTION_TYPES[0]["account"][0])
-        self.account_option_menu = ttk.Combobox(self, textvariable=self.selected_account, values=OPTION_TYPES[0]["account"], width=6, state='readonly')
-        self.account_option_menu.grid(row=3, column=2, pady=16, sticky='W')
-        self.account_option_menu.bind('<<ComboboxSelected>>', self.select_account_option)
-
-
-        self.stop_button = tk.Button(self, text="停止程序", command=self.stop_program, bootstyle=DANGER)
-        self.stop_button.grid(row=4, column=0, pady=16, sticky='W')
+        # 显示已保存的路径
+        if self.ext_path_entry:
+            self.ext_browser_button["text"] = self.ext_path_entry
+        if self.cookie_path_entry:
+            self.cookie_path_button["text"] = self.cookie_path_entry
 
     def browse_ext_file(self):
+        """选择插件目录"""
         folder_path = filedialog.askdirectory()
-        self.ext_path_entry = folder_path
         if folder_path:
+            self.ext_path_entry = folder_path
             self.ext_browser_button["text"] = folder_path
-        else:
-            self.ext_browser_button["text"] = "选择插件存放目录"
-        # 保存路径到文件
-        with open('ext_path.pkl', 'wb') as f:
-            pickle.dump(folder_path, f)
+            with open('ext_path.pkl', 'wb') as f:
+                pickle.dump(folder_path, f)
 
     def cookie_path_file(self):
+        """选择Cookie目录"""
         folder_path = filedialog.askdirectory()
-        self.cookie_path_entry = folder_path
         if folder_path:
+            self.cookie_path_entry = folder_path
             self.cookie_path_button["text"] = folder_path
-        else:
-            self.cookie_path_button["text"] = "选择Cookie缓存目录"
-        # 保存路径到文件
-        with open('cookie_path.pkl', 'wb') as f:
-            pickle.dump(folder_path, f)
+            with open('cookie_path.pkl', 'wb') as f:
+                pickle.dump(folder_path, f)
 
-    def stop_program(self):
-        global server_thread
-        if messagebox.askokcancel("确认", "关闭服务程序后和浏览器通信中断，确认关闭？"):
-            if server_thread:
-                server_thread.shutdown()
-            close_all_driver()
-            stop_all_threads()
-            self.master.destroy()
+    def save_host_name(self):
+        """保存主机名"""
+        host_name = self.host_name_input.get().strip()
+        if host_name:
+            self.host_name = host_name
+            with open('host_name.pkl', 'wb') as f:
+                pickle.dump(host_name, f)
+            messagebox.showinfo("提示", "主机名保存成功")
+        else:
+            messagebox.showinfo("提示", "主机名不能为空")
+
+    def select_option(self, event):
+        """选项改变时的回调"""
+        selected_index = 0
+        if event is None:
+            selected_index = 0
+            self.option_menu.set(OPTION_TYPES[selected_index]["name"])
+        else:
+            selected_index = self.option_menu.current()
+        self.option = OPTION_TYPES[selected_index]
+        self.update_account_options(OPTION_TYPES[selected_index]["account"])
+
+    def update_account_options(self, accounts):
+        """更新账号下拉菜单选项"""
+        self.account_option_menu['values'] = accounts
+        self.selected_account.set(accounts[0] if accounts else "")
+
+    def _validate_settings(self):
+        """验证设置是否完整"""
+        if not self.ext_path_entry:
+            messagebox.showinfo("提示", "请先选择插件存放目录")
+            return False
+        if not self.cookie_path_entry:
+            messagebox.showinfo("提示", "请先选择Cookie缓存目录")
+            return False
+        if not self.host_name:
+            messagebox.showinfo("提示", "请先设置主机名")
+            return False
+        return True
+
+    def request_server(self, path, data):
+        """与后端服务通信"""
+        try:
+            # 始终使用 127.0.0.1，因为服务器运行在本地
+            response = requests.post(
+                f'http://127.0.0.1:9911/{path}',
+                json=data,
+                headers={'Content-Type': 'application/json'}
+            )
+            return response.json()
+        except Exception as e:
+            return {"success": False, "message": str(e)}
 
     def start_driver(self):
-        global port
-        if not port:
+        """启动浏览器"""
+        if not self.server or not self.server.is_alive():
             messagebox.showinfo("提示", "请先启动服务")
             return
 
-        account = self.selected_account.get()
-        if account is None:
-            messagebox.showinfo("提示", "请先选择插件登录账号")
+        if not self._validate_settings():
+            return
+
+        self.start_driver_button.configure(state='disabled', text='浏览器启动中...')
+
+        if not self.option:
+            messagebox.showinfo("提示", "请先选择启动的服务类型")
             return
         
-        # 获取插件路径
-        ext_path = self.ext_path_entry
-        if ext_path is None:
-            messagebox.showinfo("提示", "请先选择插件存放目录")
-            return
-
-        # 获取cookie路径
-        cookie_path = self.cookie_path_entry
-        if cookie_path is None:
-            messagebox.showinfo("提示", "请先选择Cookie缓存目录")
+        if not self.selected_account.get():
+            messagebox.showinfo("提示", "请先选择登录账号")
             return
         
-        host_name = self.host_name
-        if host_name is None:
-            messagebox.showinfo("提示", "请先设置主机名")
-            return
-
-        option_type = self.option["type"]
-        url = self.option["url"]
-        full_extension_paths = None
-        extension_path = self.option["extension_path"]
-
-        if extension_path and len(extension_path) > 0 and self.ext_path_entry:
-            full_extension_paths = [f"{self.ext_path_entry}/{path}" for path in extension_path]
-
+        # 准备数据，添加主机名
         post_data = {
-            'account': account,
-            'type': option_type,
-            'url': url,
-            'cookie_path': cookie_path,
-            'extension_path': full_extension_paths
+            'account': self.selected_account.get(),
+            'type': self.option["type"],
+            'url': self.option["url"],
+            'cookie_path': self.cookie_path_entry,
+            'extension_path': [
+                f"{self.ext_path_entry}/{path}"
+                for path in self.option["extension_path"]
+            ] if self.option["extension_path"] else None,
+            'host_name': self.host_name  # 添加主机名到请求数据中
         }
 
-        # 禁用按钮，防止重复点击
-        self.start_driver_button.configure(state='disabled')
-        self.start_driver_button.configure(text='浏览器启动中...')
+        # 在新线程中启动浏览器
+        Thread(target=self._create_driver_thread, args=(post_data,), daemon=True).start()
 
-        # 在后台线程中创建driver
-        Thread(target=create_driver_thread, args=(post_data,), daemon=True).start()
-        
-        # 开始检查结果
-        self.after(100, lambda: self.check_driver_result(account))
-
-
-    def check_driver_result(self, account):
-        """检查driver创建结果并更新UI"""
+    def _create_driver_thread(self, post_data):
+        """在后台线程中创建浏览器"""
         try:
-            if not driver_result_queue.empty():
-                result = driver_result_queue.get_nowait()
-                # 恢复按钮状态
-                self.start_driver_button.configure(state='normal')
-                self.start_driver_button.configure(text='打开浏览器')
-                
-                if not result.get('success'):
-                    messagebox.showinfo("提示",
-                        f"渠道：{self.selected_option.get()} 账号：{account} 浏览器打开失败, "
-                        f"失败原因: {result.get('message')}")
-                return
-            
-            # 继续检查结果
-            self.after(100, lambda: self.check_driver_result(account))
+            result = self.request_server('create_driver', post_data)
+            if not result["success"]:
+                messagebox.showinfo("提示", f"浏览器启动失败: {result['message']}")
         except Exception as e:
-            # 发生错误时恢复按钮状态
-            self.start_driver_button.configure(state='normal')
-            self.start_driver_button.configure(text='打开浏览器')
-            messagebox.showinfo("提示",
-                f"渠道：{self.selected_option.get()} 账号：{account} "
-                f"浏览器打开失败, 失败原因: {str(e)}")
+            messagebox.showinfo("提示", f"浏览器启动失败: {str(e)}")
+        finally:
+            self.start_driver_button.configure(state='normal', text='打开浏览器')
 
+    def start_service(self):
+        """启动后端服务"""
+        if not self.host_name:
+            messagebox.showinfo("提示", "请先在设置中配置主机名")
+            return
+            
+        # 始终在本地启动服务
+        self.server = ServerThread(host='127.0.0.1')
+        self.server.start()
+        self.port_label["text"] = "服务端口: 9911"
 
+    def stop_program(self):
+        """停止程序"""
+        if messagebox.askokcancel("确认", "确认关闭程序?"):
+            self.stop_auto_switch()  # 停止自动上下线
+            if self.server:
+                self.server.shutdown()
+            self.master.destroy()
+
+    def toggle_auto_switch(self):
+        """切换自动上下线状态"""
+        if self.auto_switch.get():
+            self.start_auto_switch()
+        else:
+            self.stop_auto_switch()
+
+    def start_auto_switch(self):
+        """启动自动上下线"""
+        if not self.server or not self.server.is_alive():
+            messagebox.showinfo("提示", "请先启动服务")
+            self.auto_switch.set(False)
+            return
+            
+        if not self._validate_settings():
+            self.auto_switch.set(False)
+            return
+            
+        # 立即执行一次检查
+        self.check_and_switch()
+        # 设置定时器，每5分钟执行一次
+        self.switch_timer = threading.Timer(CHECK_INTERVAL, self.check_and_switch)
+        self.switch_timer.daemon = True
+        self.switch_timer.start()
+
+    def stop_auto_switch(self):
+        """停止自动上下线"""
+        if self.switch_timer:
+            self.switch_timer.cancel()
+            self.switch_timer = None
+
+    def check_and_switch(self):
+        """检查并执行上下线操作"""
+        try:
+            if not self.auto_switch.get():
+                return
+
+            # 构建请求数据，只包含 auto=True 的渠道
+            accounts_data = []
+            for option in OPTION_TYPES:
+                if option.get('auto', True):  # 只有 auto=True 的渠道才会被处理
+                    accounts_data.append({
+                        'type': option['type'],
+                        'accounts': option['account']
+                    })
+            if not accounts_data:  # 如果没有需要自动处理的渠道，直接返回
+                return
+
+            check_data = {
+                'host_name': self.host_name,
+                'accounts': accounts_data
+            }
+
+            try:
+                response = requests.post(
+                    CHECK_STATUS_URL,
+                    json=check_data,
+                    timeout=10
+                )
+                result = response.json()
+
+                if response.status_code == 200:
+                    # 获取所有需要在线的账号（只处理 auto=True 的渠道）
+                    online_accounts = set()
+                    for channel in result.get('accounts', []):
+                        channel_type = channel.get('type')
+                        # 检查该渠道是否需要自动处理
+                        if any(opt['type'] == channel_type and opt.get('auto', False) for opt in OPTION_TYPES):
+                            accounts = channel.get('accounts', [])
+                            for account in accounts:
+                                online_accounts.add(f"{account}_{channel_type}")
+
+                    # 检查当前在线账号
+                    current_drivers = self.request_server('get_drivers', {})
+                    if not current_drivers.get('success'):
+                        return
+
+                    current_accounts = set(current_drivers.get('drivers', []))
+
+                    # 需要下线的账号
+                    to_offline = list(current_accounts - online_accounts)
+                    # 需要上线的账号
+                    to_online = list(online_accounts - current_accounts)
+
+                    # 串行处理下线操作
+                    for driver_name in to_offline:
+                        try:
+                            account, type_str = driver_name.rsplit('_', 1)
+                            channel_type = int(type_str)
+                            print(f"正在处理下线: {account} (类型 {channel_type})")
+                            success = self.process_offline(account, channel_type)
+                            if not success:
+                                print(f"账号 {account} 下线失败，继续处理下一个")
+                        except Exception as e:
+                            print(f"处理下线失败 {account}: {str(e)}")
+
+                    # 串行处理上线操作
+                    for driver_name in to_online:
+                        try:
+                            account, type_str = driver_name.rsplit('_', 1)
+                            channel_type = int(type_str)
+                            option = next((opt for opt in OPTION_TYPES if opt['type'] == channel_type), None)
+                            if option:
+                                print(f"正在处理上线: {account} (类型 {channel_type})")
+                                success = self.process_online(option, account)
+                                if not success:
+                                    print(f"账号 {account} 上线失败，继续处理下一个")
+                        except Exception as e:
+                            print(f"处理上线失败 {account}: {str(e)}")
+
+                else:
+                    print(f"检查状态失败: {result.get('message', '未知错误')}")
+
+            except requests.RequestException as e:
+                print(f"请求外部接口失败: {str(e)}")
+
+        except Exception as e:
+            print(f"自动上下线出错: {str(e)}")
+
+    def process_offline(self, account, channel_type):
+        """处理账号下线"""
+        try:
+            # 执行下线脚本
+            script_data = {
+                'account': account,
+                'type': channel_type,
+                'script': 'window.postMessage({type: "LOGOUT"}, "*")'
+            }
+            result = self.request_server('execute_script', script_data)
+            if not result.get('success'):
+                return False
+
+            # 关闭浏览器
+            close_data = {
+                'name': f"{account}_{channel_type}"
+            }
+            result = self.request_server('close_driver', close_data)
+            if result.get('success'):
+                print(f"账号 {account} (类型 {channel_type}) 已下线")
+                return True
+            return False
+        except Exception as e:
+            print(f"处理账号 {account} 下线失败: {str(e)}")
+            return False
+
+    def process_online(self, option, account):
+        """处理账号上线"""
+        try:
+            # 创建新的浏览器实例
+            post_data = {
+                'account': account,
+                'type': option['type'],
+                'url': option['url'],
+                'cookie_path': self.cookie_path_entry,
+                'extension_path': [
+                    f"{self.ext_path_entry}/{path}"
+                    for path in option['extension_path']
+                ] if option['extension_path'] else None,
+                'host_name': self.host_name
+            }
+            
+            result = self.request_server('create_driver', post_data)
+            if result.get('success'):
+                print(f"账号 {account} (类型 {option['type']}) 已上线")
+                return True
+            else:
+                print(f"账号 {account} 上线失败: {result.get('message')}")
+                return False
+
+        except Exception as e:
+            print(f"处理账号 {account} 上线失败: {str(e)}")
+            return False
+
+# 创建主窗口
 root = tk.Window()
 root.title('插件服务管理软件')
 root.iconbitmap('icon.ico')
-root.protocol("WM_DELETE_WINDOW", on_closing)
+root.protocol("WM_DELETE_WINDOW", lambda: app.stop_program())
 root.minsize(400, 300)
 
-desktop_app = Application(master=root)
-desktop_app.mainloop()
+app = Application(master=root)
+app.mainloop()
