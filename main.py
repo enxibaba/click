@@ -7,6 +7,7 @@ from threading import Thread
 from queue import Queue
 from server import ServerThread
 import threading  # 添加到文件开头
+import json
 
 # 添加配置
 CHECK_STATUS_URL = "http://example.com/api/check_status"  # 替换为实际的接口地址
@@ -16,9 +17,11 @@ CHECK_INTERVAL = 300  # 检查间隔，5分钟
 OPTION_TYPES = [
     {
         "type": 1,
+        "buisness_channel": "48",
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
         "account": [],
+        "options": [],
         "auto": True,
         "extension_path": ["Ali_Reviewer_Assistant.crx"]
     },
@@ -138,15 +141,16 @@ class Application(tk.Frame):
     def read_ali_option(self):
         """读取阿里选项账号"""
         try:
-            names = []
-            with open('names.txt', 'r', encoding='utf-8') as file:
-                for line in file:
-                    name = line.strip()
-                    if name:
-                        names.append(name)
-            OPTION_TYPES[0]["account"] = names if names else ["默认账号"]
-        except FileNotFoundError:
-            OPTION_TYPES[0]["account"] = ["默认账号"]
+            with open('config.json', 'r', encoding='utf-8') as file:
+                data = json.load(file)
+                # 从 alihealth 数组中提取 name 字段
+                options = data.get("alihealth", [])
+                names = [account["name"] for account in options]
+                OPTION_TYPES[0]["account"] = names if names else ["默认账号"]
+                OPTION_TYPES[0]["options"] = options
+        except (FileNotFoundError, json.JSONDecodeError) as e:
+                print(f"读取配置文件失败: {str(e)}")
+                OPTION_TYPES[0]["account"] = ["默认账号"]
 
     def readFileInfo(self):
         """读取保存的配置信息"""
@@ -475,7 +479,7 @@ class Application(tk.Frame):
             script_data = {
                 'account': account,
                 'type': channel_type,
-                'script': 'window.postMessage({type: "LOGOUT"}, "*")'
+                'script': 'window.postMessage({type: "MZ_PLUGIN_LOGOUT"}, "*")'
             }
             result = self.request_server('execute_script', script_data)
             if not result.get('success'):
