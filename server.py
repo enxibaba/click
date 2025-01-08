@@ -1,3 +1,4 @@
+from random import randint
 from flask import Flask, jsonify, request
 from selenium import webdriver
 from selenium.webdriver.common.by import By
@@ -70,7 +71,6 @@ def create_driver(post_data):
     driver_name = f"{account}_{option_type}"
     cookie_path = post_data.get('cookie_path')
     extension_paths = post_data.get('extension_path')
-    host_name = post_data.get('host_name')  # 获取主机名
 
     if not account:
         return {"success": False, "code": 200, "message": "账号不能为空"}
@@ -101,7 +101,6 @@ def create_driver(post_data):
         info = {
             "account": account, 
             "type": option_type,
-            "host_name": host_name  # 添加主机名到localStorage
         }
         driver.execute_script(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
 
@@ -160,6 +159,22 @@ def handle_click():
         "success": success,
         "message": "点击成功" if success else "点击失败"
     })
+
+@app.route('/check_online', methods=['POST'])
+def handle_check_online():
+     data = request.get_json()
+     result = []
+    
+     for item in data:
+        new_accounts = [{**account, 'status': randint(0, 1)} for account in item['accounts']]
+        result.append({
+            'type': item['type'],
+            'accounts': new_accounts
+        })
+
+     return jsonify({"success": True, "message": "服务正常", "data": result})
+
+
 
 @app.route('/execute_script', methods=['POST'])
 def handle_execute_script():

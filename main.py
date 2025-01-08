@@ -10,7 +10,7 @@ import threading  # 添加到文件开头
 import json
 
 # 添加配置
-CHECK_STATUS_URL = "http://example.com/api/check_status"  # 替换为实际的接口地址
+CHECK_STATUS_URL = "http://127.0.0.1:9911/check_online"  # 替换为实际的接口地址
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
 
 # 浏览器选项配置
@@ -68,7 +68,6 @@ class Application(tk.Frame):
         super().__init__(master)
         self.master = master
         self.server = None
-        self.host_name = None
         self.ext_path_entry = None
         self.cookie_path_entry = None
         self.option = None
@@ -85,8 +84,7 @@ class Application(tk.Frame):
         self.switch_timer = None
         
         self.pack()
-        self.read_ali_option()
-        self.readFileInfo()
+        self.read_config_Info()
         self.create_widgets()
         self.select_option(None)
 
@@ -137,22 +135,9 @@ class Application(tk.Frame):
             command=self.toggle_auto_switch
         )
         self.auto_switch_check.grid(row=4, column=1, pady=16, sticky='W')
+       
 
-    def read_ali_option(self):
-        """读取阿里选项账号"""
-        try:
-            with open('config.json', 'r', encoding='utf-8') as file:
-                data = json.load(file)
-                # 从 alihealth 数组中提取 name 字段
-                options = data.get("alihealth", [])
-                names = [account["name"] for account in options]
-                OPTION_TYPES[0]["account"] = names if names else ["默认账号"]
-                OPTION_TYPES[0]["options"] = options
-        except (FileNotFoundError, json.JSONDecodeError) as e:
-                print(f"读取配置文件失败: {str(e)}")
-                OPTION_TYPES[0]["account"] = ["默认账号"]
-
-    def readFileInfo(self):
+    def read_config_Info(self):
         """读取保存的配置信息"""
         # 读取插件路径
         try:
@@ -167,13 +152,20 @@ class Application(tk.Frame):
                 self.cookie_path_entry = pickle.load(f)
         except FileNotFoundError:
             pass
-        
-        # 读取主机名
+
+        """读取阿里选项账号"""
         try:
-            with open('host_name.pkl', 'rb') as f:
-                self.host_name = pickle.load(f)
-        except FileNotFoundError:
-            pass
+            with open('config.json', 'r', encoding='utf-8') as file:
+                data = json.load(file)
+                # 从 alihealth 数组中提取 name 字段
+                options = data.get("alihealth", [])
+                names = [account["name"] for account in options]
+                OPTION_TYPES[0]["account"] = names if names else []
+                OPTION_TYPES[0]["options"] = options
+        except (FileNotFoundError, json.JSONDecodeError) as e:
+                print(f"读取配置文件失败: {str(e)}")
+                OPTION_TYPES[0]["account"] = []
+        
 
     def setting_action(self):
         """打开设置窗口"""
@@ -196,20 +188,6 @@ class Application(tk.Frame):
         self.cookie_path_button = tk.Button(settings_window, text="选择Cookie缓存目录", 
                                           command=self.cookie_path_file)
         self.cookie_path_button.grid(row=2, column=1, columnspan=3, pady=16, sticky='W')
-
-        # 主机名设置
-        label3 = tk.Label(settings_window, text="主机名: ")
-        label3.grid(row=3, column=0, padx=16)
-
-        self.host_name_input = tk.Entry(settings_window)
-        self.host_name_input.grid(row=3, column=1, columnspan=3, pady=16, sticky='W')
-        if self.host_name:
-            self.host_name_input.insert(0, self.host_name)
-
-        # 保存按钮
-        self.save_button = tk.Button(settings_window, text="保存主机名称", 
-                                   command=self.save_host_name)
-        self.save_button.grid(row=4, column=1, pady=16, sticky='W')
 
         # 显示已保存的路径
         if self.ext_path_entry:
@@ -235,17 +213,6 @@ class Application(tk.Frame):
             with open('cookie_path.pkl', 'wb') as f:
                 pickle.dump(folder_path, f)
 
-    def save_host_name(self):
-        """保存主机名"""
-        host_name = self.host_name_input.get().strip()
-        if host_name:
-            self.host_name = host_name
-            with open('host_name.pkl', 'wb') as f:
-                pickle.dump(host_name, f)
-            messagebox.showinfo("提示", "主机名保存成功")
-        else:
-            messagebox.showinfo("提示", "主机名不能为空")
-
     def select_option(self, event):
         """选项改变时的回调"""
         selected_index = 0
@@ -269,9 +236,6 @@ class Application(tk.Frame):
             return False
         if not self.cookie_path_entry:
             messagebox.showinfo("提示", "请先选择Cookie缓存目录")
-            return False
-        if not self.host_name:
-            messagebox.showinfo("提示", "请先设置主机名")
             return False
         return True
 
@@ -316,8 +280,7 @@ class Application(tk.Frame):
             'extension_path': [
                 f"{self.ext_path_entry}/{path}"
                 for path in self.option["extension_path"]
-            ] if self.option["extension_path"] else None,
-            'host_name': self.host_name  # 添加主机名到请求数据中
+            ] if self.option["extension_path"] else None
         }
 
         # 在新线程中启动浏览器
@@ -336,9 +299,6 @@ class Application(tk.Frame):
 
     def start_service(self):
         """启动后端服务"""
-        if not self.host_name:
-            messagebox.showinfo("提示", "请先在设置中配置主机名")
-            return
             
         # 始终在本地启动服务
         self.server = ServerThread(host='127.0.0.1')
@@ -373,10 +333,7 @@ class Application(tk.Frame):
             
         # 立即执行一次检查
         self.check_and_switch()
-        # 设置定时器，每5分钟执行一次
-        self.switch_timer = threading.Timer(CHECK_INTERVAL, self.check_and_switch)
-        self.switch_timer.daemon = True
-        self.switch_timer.start()
+      
 
     def stop_auto_switch(self):
         """停止自动上下线"""
@@ -396,34 +353,32 @@ class Application(tk.Frame):
                 if option.get('auto', True):  # 只有 auto=True 的渠道才会被处理
                     accounts_data.append({
                         'type': option['type'],
-                        'accounts': option['account']
+                        'accounts': option['options']
                     })
             if not accounts_data:  # 如果没有需要自动处理的渠道，直接返回
                 return
 
-            check_data = {
-                'host_name': self.host_name,
-                'accounts': accounts_data
-            }
-
             try:
                 response = requests.post(
                     CHECK_STATUS_URL,
-                    json=check_data,
+                    json=accounts_data,
                     timeout=10
                 )
                 result = response.json()
 
                 if response.status_code == 200:
-                    # 获取所有需要在线的账号（只处理 auto=True 的渠道）
+                   # 获取所有需要在线的账号（只处理 auto=True 的渠道）
                     online_accounts = set()
-                    for channel in result.get('accounts', []):
+                    for channel in result.get('data', []):
                         channel_type = channel.get('type')
-                        # 检查该渠道是否需要自动处理
-                        if any(opt['type'] == channel_type and opt.get('auto', False) for opt in OPTION_TYPES):
+                        # 检查该渠道是否需要自动处理 
+                        if any(opt['type'] == channel_type and opt.get('auto', True) for opt in OPTION_TYPES):
                             accounts = channel.get('accounts', [])
                             for account in accounts:
-                                online_accounts.add(f"{account}_{channel_type}")
+                                # 使用 name 字段作为账号标识
+                                account_name = account.get('name')
+                                if account_name:
+                                    online_accounts.add(f"{account_name}_{channel_type}")
 
                     # 检查当前在线账号
                     current_drivers = self.request_server('get_drivers', {})
@@ -436,6 +391,9 @@ class Application(tk.Frame):
                     to_offline = list(current_accounts - online_accounts)
                     # 需要上线的账号
                     to_online = list(online_accounts - current_accounts)
+
+                    print("to_offline:", to_offline)
+                    print("to_online", to_online)
 
                     # 串行处理下线操作
                     for driver_name in to_offline:
@@ -471,6 +429,18 @@ class Application(tk.Frame):
 
         except Exception as e:
             print(f"自动上下线出错: {str(e)}")
+
+        finally:
+            # 如果自动开关仍然开启，设置下一次执行
+            if self.auto_switch.get():
+                # 取消之前的定时器
+                if self.switch_timer:
+                    self.switch_timer.cancel()
+                # 创建新的定时器
+                self.switch_timer = threading.Timer(CHECK_INTERVAL, self.check_and_switch)
+                self.switch_timer.daemon = True
+                self.switch_timer.start()
+            
 
     def process_offline(self, account, channel_type):
         """处理账号下线"""
@@ -511,7 +481,6 @@ class Application(tk.Frame):
                     f"{self.ext_path_entry}/{path}"
                     for path in option['extension_path']
                 ] if option['extension_path'] else None,
-                'host_name': self.host_name
             }
             
             result = self.request_server('create_driver', post_data)
