@@ -6,6 +6,7 @@ import threading
 from datetime import datetime
 from gevent.pywsgi import WSGIServer
 from flask_cors import CORS
+from urllib.parse import urlparse
 
 app = Flask(__name__)
 CORS(app)
@@ -178,10 +179,11 @@ def handle_check_online():
 
 @app.route('/execute_script', methods=['POST'])
 def handle_execute_script():
-    """执行JavaScript脚本"""
+    """执行JavaScript脚本，可以指定path来选择特定标签页"""
     data = request.get_json()
     driver_name = f"{data.get('account')}_{data.get('type')}"
     script = data.get('script')
+    target_path = data.get('path')
     
     if not script:
         return jsonify({"success": False, "message": "脚本不能为空"})
@@ -190,17 +192,51 @@ def handle_execute_script():
         return jsonify({"success": False, "message": "浏览器未启动"})
         
     driver_data = driver_map[driver_name]
-    if not is_browser_alive(driver_data['driver']):
+    driver = driver_data['driver']
+    
+    if not is_browser_alive(driver):
         del driver_map[driver_name]
         return jsonify({"success": False, "message": "浏览器已关闭"})
-        
+    
     try:
-        result = driver_data['driver'].execute_script(script)
+        # 确保切换到一个有效的标签页
+        if len(driver.window_handles) > 0:
+            driver.switch_to.window(driver.window_handles[0])
+        
+        # 如果没有指定path，在当前标签页执行
+        if not target_path:
+            result = driver.execute_script(script)
+            return jsonify({
+                "success": True,
+                "message": "脚本执行成功",
+                "result": result
+            })
+
+        # 如果指定了path，查找目标标签页
+        target_handle = None
+        for handle in driver.window_handles:
+            driver.switch_to.window(handle)
+            current_path = urlparse(driver.current_url).path
+            if current_path == target_path:
+                target_handle = handle
+                break
+        
+        if not target_handle:
+            return jsonify({
+                "success": False,
+                "message": f"未找到路径为 '{target_path}' 的标签页"
+            })
+
+        # 切换到目标标签页并执行脚本
+        driver.switch_to.window(target_handle)
+        result = driver.execute_script(script)
+        
         return jsonify({
             "success": True,
             "message": "脚本执行成功",
             "result": result
         })
+
     except Exception as e:
         return jsonify({
             "success": False,

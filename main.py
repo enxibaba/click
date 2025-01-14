@@ -13,11 +13,19 @@ import json
 CHECK_STATUS_URL = "http://127.0.0.1:9911/check_online"  # 替换为实际的接口地址
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
 
+ChannelIdToType = {
+    "48": 1,
+    "76": 1,
+    "50": 3,
+    "51": 5,
+    "53": 5
+}
+
 # 浏览器选项配置
 OPTION_TYPES = [
     {
         "type": 1,
-        "buisness_channel": "48",
+        "businessChannelId": "48",
         "name": "阿里院内审方",
         "url": "https://alihealth.taobao.com/web-hospital/login",
         "account": [],
@@ -127,6 +135,11 @@ class Application(tk.Frame):
         self.stop_button = tk.Button(self, text="停止程序", command=self.stop_program, bootstyle=DANGER)
         self.stop_button.grid(row=4, column=0, pady=16, sticky='W')
         
+
+        # 测试下线按钮
+        self.test_offline_button = tk.Button(self, text="测试下线", command=self.test_offline, bootstyle=DANGER)
+        self.test_offline_button.grid(row=4, column=2, pady=16, sticky='W')
+        
         # 添加自动上下线开关
         self.auto_switch_check = tk.Checkbutton(
             self, 
@@ -159,7 +172,7 @@ class Application(tk.Frame):
                 data = json.load(file)
                 # 从 alihealth 数组中提取 name 字段
                 options = data.get("alihealth", [])
-                names = [account["name"] for account in options]
+                names = [account["personName"] for account in options]
                 OPTION_TYPES[0]["account"] = names if names else []
                 OPTION_TYPES[0]["options"] = options
         except (FileNotFoundError, json.JSONDecodeError) as e:
@@ -334,6 +347,8 @@ class Application(tk.Frame):
         # 立即执行一次检查
         self.check_and_switch()
       
+    def test_offline(self):
+        self.process_offline("许力", 1)
 
     def stop_auto_switch(self):
         """停止自动上下线"""
@@ -352,8 +367,8 @@ class Application(tk.Frame):
             for option in OPTION_TYPES:
                 if option.get('auto', True):  # 只有 auto=True 的渠道才会被处理
                     accounts_data.append({
-                        'type': option['type'],
-                        'accounts': option['options']
+                        'businessChannelId': option['businessChannelId'],
+                        'userShiftInfoList': option['options']
                     })
             if not accounts_data:  # 如果没有需要自动处理的渠道，直接返回
                 return
@@ -370,14 +385,16 @@ class Application(tk.Frame):
                    # 获取所有需要在线的账号（只处理 auto=True 的渠道）
                     online_accounts = set()
                     for channel in result.get('data', []):
-                        channel_type = channel.get('type')
-                        # 检查该渠道是否需要自动处理 
-                        if any(opt['type'] == channel_type and opt.get('auto', True) for opt in OPTION_TYPES):
+                        businessChannelId = channel.get('businessChannelId')
+                        channel_type = ChannelIdToType.get(businessChannelId, None)
+                        # 检查该渠道是否需要自动处理
+                        if channel_type and any(opt['businessChannelId'] == businessChannelId and opt.get('auto', True) for opt in OPTION_TYPES):
                             accounts = channel.get('accounts', [])
                             for account in accounts:
                                 # 使用 name 字段作为账号标识
-                                account_name = account.get('name')
-                                if account_name:
+                                account_name = account.get('personName')
+                                account_status = account.get('status')
+                                if account_name and account_status == 1:
                                     online_accounts.add(f"{account_name}_{channel_type}")
 
                     # 检查当前在线账号
@@ -394,7 +411,7 @@ class Application(tk.Frame):
 
                     print("to_offline:", to_offline)
                     print("to_online", to_online)
-
+                    
                     # 串行处理下线操作
                     for driver_name in to_offline:
                         try:
@@ -441,7 +458,6 @@ class Application(tk.Frame):
                 self.switch_timer.daemon = True
                 self.switch_timer.start()
             
-
     def process_offline(self, account, channel_type):
         """处理账号下线"""
         try:
@@ -449,17 +465,13 @@ class Application(tk.Frame):
             script_data = {
                 'account': account,
                 'type': channel_type,
+                'path': '/prescriptionplatform/verify',
                 'script': 'window.postMessage({type: "MZ_PLUGIN_LOGOUT"}, "*")'
             }
             result = self.request_server('execute_script', script_data)
+
             if not result.get('success'):
                 return False
-
-            # 关闭浏览器
-            close_data = {
-                'name': f"{account}_{channel_type}"
-            }
-            result = self.request_server('close_driver', close_data)
             if result.get('success'):
                 print(f"账号 {account} (类型 {channel_type}) 已下线")
                 return True
