@@ -10,7 +10,7 @@ import threading  # 添加到文件开头
 import json
 
 # 添加配置
-CHECK_STATUS_URL = "http://127.0.0.1:9911/check_online"  # 替换为实际的接口地址
+CHECK_STATUS_URL = "https://asst-test3.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"  # 替换为实际的接口地址
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
 
 ChannelIdToType = {
@@ -36,6 +36,7 @@ OPTION_TYPES = [
     {
         "type": 2,
         "name": "京东天猫PDD审方",
+        "businessChannelId": "76",
         "url": "https://passport.shop.jd.com/login/index.action/jdm?ReturnUrl=https%3A%2F%2Frx.shop.jd.com",
         "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
                     "许力", "柴艾芳"],
@@ -45,6 +46,7 @@ OPTION_TYPES = [
     {
         "type": 3,
         "name": "美团审方",
+        "businessChannelId": "50",
         "url": "https://health.meituan.com/hospital#/prescriptionReviewList",
         "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
                     "许力", "柴艾芳"],
@@ -54,6 +56,7 @@ OPTION_TYPES = [
     {
         "type": 5,
         "name": "PDD开方",
+        "businessChannelId": "53",
         "url": "https://mms.pinduoduo.com/login",
         "account": ["dian1", "dian2", "dian3", "dian4"],
         "auto": False,
@@ -62,6 +65,7 @@ OPTION_TYPES = [
     {
         "type": 6,
         "name": "阿里中医开方",
+        "businessChannelId": "24",
         "url": "https://app.alihealth.cn/prescriptionplatform_v2",
         "account": ["dian1", "dian2", "dian3", "dian4"],
         "auto": False,
@@ -134,11 +138,6 @@ class Application(tk.Frame):
         # 停止按钮
         self.stop_button = tk.Button(self, text="停止程序", command=self.stop_program, bootstyle=DANGER)
         self.stop_button.grid(row=4, column=0, pady=16, sticky='W')
-        
-
-        # 测试下线按钮
-        self.test_offline_button = tk.Button(self, text="测试下线", command=self.test_offline, bootstyle=DANGER)
-        self.test_offline_button.grid(row=4, column=2, pady=16, sticky='W')
         
         # 添加自动上下线开关
         self.auto_switch_check = tk.Checkbutton(
@@ -346,9 +345,6 @@ class Application(tk.Frame):
             
         # 立即执行一次检查
         self.check_and_switch()
-      
-    def test_offline(self):
-        self.process_offline("许力", 1)
 
     def stop_auto_switch(self):
         """停止自动上下线"""
@@ -380,16 +376,18 @@ class Application(tk.Frame):
                     timeout=10
                 )
                 result = response.json()
-
+                print(result.get('data', []))
                 if response.status_code == 200:
                    # 获取所有需要在线的账号（只处理 auto=True 的渠道）
                     online_accounts = set()
                     for channel in result.get('data', []):
                         businessChannelId = channel.get('businessChannelId')
-                        channel_type = ChannelIdToType.get(businessChannelId, None)
+                        channel_type = ChannelIdToType.get(f"{businessChannelId}", None)
                         # 检查该渠道是否需要自动处理
-                        if channel_type and any(opt['businessChannelId'] == businessChannelId and opt.get('auto', True) for opt in OPTION_TYPES):
-                            accounts = channel.get('accounts', [])
+                        if channel_type and any(opt['businessChannelId'] == f"{businessChannelId}" and opt.get('auto', True) for opt in OPTION_TYPES):
+                            print("channel_type", channel_type)
+                            accounts = channel.get('userShiftInfoList', [])
+                            print("accounts", accounts)
                             for account in accounts:
                                 # 使用 name 字段作为账号标识
                                 account_name = account.get('personName')
