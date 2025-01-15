@@ -70,6 +70,15 @@ OPTION_TYPES = [
         "account": ["dian1", "dian2", "dian3", "dian4"],
         "auto": False,
         "extension_path": ["Ali_Chinese_Assistant.crx"]
+    },
+    {
+        "type": 7,
+        "name": "抖音审方",
+        "businessChannelId": "80",
+        "url": "https://fxg.jinritemai.com/login/common",
+        "account": ["李依", "徐颖", "李华芝"],
+        "auto": False,
+        "extension_path": ["DY_Reviewer_Assistant.crx"]
     }
 ]
 
