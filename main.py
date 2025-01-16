@@ -234,10 +234,19 @@ class Application(tk.Frame):
             return
         
         # 准备数据，添加主机名
+        account_name = self.selected_account.get()
+        # [{'loginId': 'rldl', 'personName': '李治'}]
+        login_id = ""
+        for account in self.option.get("options", []):
+            if account.get("personName", None) == account_name:
+                login_id = account["loginId"]
+                break
+
         post_data = {
-            'account': self.selected_account.get(),
+            'account': account_name,
             'type': self.option["type"],
             'url': self.option["url"],
+            'login_id': login_id,
             'cookie_path': self.cookie_path_entry,
             'extension_path': [
                 f"{self.ext_path_entry}/{path}"

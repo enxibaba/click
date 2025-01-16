@@ -69,6 +69,7 @@ def create_driver(post_data):
     account = post_data.get('account')
     url = post_data.get('url')
     option_type = post_data.get('type')
+    login_id = post_data.get('login_id')
     driver_name = f"{account}_{option_type}"
     cookie_path = post_data.get('cookie_path')
     extension_paths = post_data.get('extension_path')
@@ -102,6 +103,7 @@ def create_driver(post_data):
         info = {
             "account": account, 
             "type": option_type,
+            "login_id": login_id
         }
         driver.execute_script(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
 
