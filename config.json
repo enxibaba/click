@@ -1,20 +1,76 @@
 {
-    "alihealth": [
+    "options": [
         {
-            "loginId": "rldl",
-            "personName": "李治"
+            "type": 1,
+            "businessChannelId": "48",
+            "name": "阿里院内审方",
+            "url": "https://alihealth.taobao.com/web-hospital/login",
+            "account": ["李治", "肖诗敏", "朱文成", "左雪丽"],
+            "options": [
+                {
+                    "loginId": "rldl",
+                    "personName": "李治"
+                },
+                {
+                    "loginId": "zrdyf03",
+                    "personName": "肖诗敏"
+                },
+                {
+                    "loginId": "zwc1029",
+                    "personName": "朱文成"
+                },
+                {
+                    "loginId": "zxlls100998",
+                    "personName": "左雪丽"
+                }
+            ],
+            "auto": true,
+            "extension_path": ["Ali_Reviewer_Assistant.crx"]
         },
         {
-            "loginId": "zrdyf03",
-            "personName": "肖诗敏"
+            "type": 2,
+            "name": "京东天猫PDD审方",
+            "businessChannelId": "76",
+            "url": "https://passport.shop.jd.com/login/index.action/jdm?ReturnUrl=https%3A%2F%2Frx.shop.jd.com",
+            "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成", "许力", "柴艾芳"],
+            "auto": false,
+            "extension_path": ["JD_Reviewer_Assistant.crx", "TM_Reviewer_Assistant.crx", "PDD_Reviewer_Assistant.crx"]
         },
         {
-            "loginId": "zwc1029",
-            "personName": "朱文成"
+            "type": 3,
+            "name": "美团审方",
+            "businessChannelId": "50",
+            "url": "https://health.meituan.com/hospital#/prescriptionReviewList",
+            "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成", "许力", "柴艾芳"],
+            "auto": false,
+            "extension_path": ["MEITUAN_Reviewer_Assistant.crx"]
         },
         {
-            "loginId": "zxlls100998",
-            "personName": "左雪丽"
+            "type": 5,
+            "name": "PDD开方",
+            "businessChannelId": "53",
+            "url": "https://mms.pinduoduo.com/login",
+            "account": ["dian1", "dian2", "dian3", "dian4"],
+            "auto": false,
+            "extension_path": ["PDD_Auto_Bot.crx"]
+        },
+        {
+            "type": 6,
+            "name": "阿里中医开方",
+            "businessChannelId": "24",
+            "url": "https://app.alihealth.cn/prescriptionplatform_v2",
+            "account": ["dian1", "dian2", "dian3", "dian4"],
+            "auto": false,
+            "extension_path": ["Ali_Chinese_Assistant.crx"]
+        },
+        {
+            "type": 7,
+            "name": "抖音审方",
+            "businessChannelId": "80",
+            "url": "https://fxg.jinritemai.com/login/common",
+            "account": ["李依", "徐颖", "李华芝"],
+            "auto": false,
+            "extension_path": ["DY_Reviewer_Assistant.crx"]
         }
     ]
 }

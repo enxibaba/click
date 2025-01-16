@@ -22,65 +22,7 @@ ChannelIdToType = {
 }
 
 # 浏览器选项配置
-OPTION_TYPES = [
-    {
-        "type": 1,
-        "businessChannelId": "48",
-        "name": "阿里院内审方",
-        "url": "https://alihealth.taobao.com/web-hospital/login",
-        "account": [],
-        "options": [],
-        "auto": True,
-        "extension_path": ["Ali_Reviewer_Assistant.crx"]
-    },
-    {
-        "type": 2,
-        "name": "京东天猫PDD审方",
-        "businessChannelId": "76",
-        "url": "https://passport.shop.jd.com/login/index.action/jdm?ReturnUrl=https%3A%2F%2Frx.shop.jd.com",
-        "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
-                    "许力", "柴艾芳"],
-        "auto": False,
-        "extension_path": ["JD_Reviewer_Assistant.crx", "TM_Reviewer_Assistant.crx", "PDD_Reviewer_Assistant.crx"]
-    },
-    {
-        "type": 3,
-        "name": "美团审方",
-        "businessChannelId": "50",
-        "url": "https://health.meituan.com/hospital#/prescriptionReviewList",
-        "account": ["李华芝", "徐颖", "何敏", "郭毅", "周笔花", "李依", "吴高峰", "张坤城", "张宝丰", "王世成",
-                    "许力", "柴艾芳"],
-        "auto": False,
-        "extension_path": ["MEITUAN_Reviewer_Assistant.crx"]
-    },
-    {
-        "type": 5,
-        "name": "PDD开方",
-        "businessChannelId": "53",
-        "url": "https://mms.pinduoduo.com/login",
-        "account": ["dian1", "dian2", "dian3", "dian4"],
-        "auto": False,
-        "extension_path": ["PDD_Auto_Bot.crx"]
-    },
-    {
-        "type": 6,
-        "name": "阿里中医开方",
-        "businessChannelId": "24",
-        "url": "https://app.alihealth.cn/prescriptionplatform_v2",
-        "account": ["dian1", "dian2", "dian3", "dian4"],
-        "auto": False,
-        "extension_path": ["Ali_Chinese_Assistant.crx"]
-    },
-    {
-        "type": 7,
-        "name": "抖音审方",
-        "businessChannelId": "80",
-        "url": "https://fxg.jinritemai.com/login/common",
-        "account": ["李依", "徐颖", "李华芝"],
-        "auto": False,
-        "extension_path": ["DY_Reviewer_Assistant.crx"]
-    }
-]
+OPTION_TYPES = []
 
 
 
@@ -175,17 +117,16 @@ class Application(tk.Frame):
             pass
 
         """读取阿里选项账号"""
+        global OPTION_TYPES
         try:
             with open('config.json', 'r', encoding='utf-8') as file:
                 data = json.load(file)
                 # 从 alihealth 数组中提取 name 字段
-                options = data.get("alihealth", [])
-                names = [account["personName"] for account in options]
-                OPTION_TYPES[0]["account"] = names if names else []
-                OPTION_TYPES[0]["options"] = options
+                options = data.get("options", [])
+                OPTION_TYPES = options
         except (FileNotFoundError, json.JSONDecodeError) as e:
                 print(f"读取配置文件失败: {str(e)}")
-                OPTION_TYPES[0]["account"] = []
+                OPTION_TYPES = []
         
 
     def setting_action(self):
@@ -520,6 +461,5 @@ root.title('插件服务管理软件')
 root.iconbitmap('icon.ico')
 root.protocol("WM_DELETE_WINDOW", lambda: app.stop_program())
 root.minsize(400, 300)
-
 app = Application(master=root)
 app.mainloop()
