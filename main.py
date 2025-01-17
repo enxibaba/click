@@ -364,21 +364,6 @@ class Application(tk.Frame):
                     # 需要上线的账号
                     to_online = list(online_accounts - current_accounts)
 
-                    print("to_offline:", to_offline)
-                    print("to_online", to_online)
-                    
-                    # 串行处理下线操作
-                    for driver_name in to_offline:
-                        try:
-                            account, type_str = driver_name.rsplit('_', 1)
-                            channel_type = int(type_str)
-                            print(f"正在处理下线: {account} (类型 {channel_type})")
-                            success = self.process_offline(account, channel_type)
-                            if not success:
-                                print(f"账号 {account} 下线失败，继续处理下一个")
-                        except Exception as e:
-                            print(f"处理下线失败 {account}: {str(e)}")
-
                     # 串行处理上线操作
                     for driver_name in to_online:
                         try:
@@ -392,6 +377,20 @@ class Application(tk.Frame):
                                     print(f"账号 {account} 上线失败，继续处理下一个")
                         except Exception as e:
                             print(f"处理上线失败 {account}: {str(e)}")
+                    
+                    # 串行处理下线操作
+                    for driver_name in to_offline:
+                        try:
+                            account, type_str = driver_name.rsplit('_', 1)
+                            channel_type = int(type_str)
+                            print(f"正在处理下线: {account} (类型 {channel_type})")
+                            success = self.process_offline(account, channel_type)
+                            if not success:
+                                print(f"账号 {account} 下线失败，继续处理下一个")
+                        except Exception as e:
+                            print(f"处理下线失败 {account}: {str(e)}")
+
+                  
 
                 else:
                     print(f"检查状态失败: {result.get('message', '未知错误')}")
@@ -438,10 +437,21 @@ class Application(tk.Frame):
     def process_online(self, option, account):
         """处理账号上线"""
         try:
+           
+            # 从 options 中查找匹配的账号
+            account_item = next(
+                (item for item in option['options'] if item['personName'] == account),
+                None
+            )
+            if not account_item:
+                print(f"未找到账号 {account} 的登录信息")
+                return False
+            
             # 创建新的浏览器实例
             post_data = {
                 'account': account,
                 'type': option['type'],
+                'login_id': account_item.get('loginId', ''),
                 'url': option['url'],
                 'cookie_path': self.cookie_path_entry,
                 'extension_path': [

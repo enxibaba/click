@@ -96,26 +96,30 @@ def create_driver(post_data):
         options.add_experimental_option('useAutomationExtension', False)
 
         driver = webdriver.Chrome(options=options)
-        driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
-        driver.get(url)
+        try:
+            driver.get(url)
 
-        # 使用传入的主机名
-        info = {
-            "account": account, 
-            "type": option_type,
-            "login_id": login_id
-        }
-        driver.execute_script(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
-
-        if len(driver.window_handles) > 0:
-            driver_map[driver_name] = {
-                'driver': driver,
-                'data': post_data,
-                'last_time': datetime.now()
+            info = {
+                "account": account, 
+                "type": option_type,
+                "login_id": login_id
             }
-            return {"success": True, "code": 200, "message": "创建成功"}
-        else:
-            return {"success": False, "code": 200, "message": "页面打开失败"}
+            driver.execute_script(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
+
+            if len(driver.window_handles) > 0:
+                driver_map[driver_name] = {
+                    'driver': driver,
+                    'data': post_data,
+                    'last_time': datetime.now()
+                }
+                return {"success": True, "code": 200, "message": "创建成功"}
+            else:
+                driver.quit()  # 关闭driver
+                return {"success": False, "code": 200, "message": "页面打开失败"}
+
+        except Exception as e:
+            driver.quit()  # 关闭driver
+            raise  # 重新抛出异常
 
     except Exception as e:
         return {"success": False, "code": 200, "message": str(e)}

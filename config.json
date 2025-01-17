@@ -5,12 +5,8 @@
             "businessChannelId": "76",
             "name": "阿里院内审方",
             "url": "https://alihealth.taobao.com/web-hospital/login",
-            "account": ["李依", "肖丹", "许力"],
+            "account": ["肖丹", "许力"],
             "options": [
-                {
-                    "loginId": "ly123",
-                    "personName": "李依"
-                },
                 {
                     "loginId": "xd123",
                     "personName": "肖丹"
