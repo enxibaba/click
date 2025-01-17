@@ -2,26 +2,22 @@
     "options": [
         {
             "type": 1,
-            "businessChannelId": "48",
+            "businessChannelId": "76",
             "name": "阿里院内审方",
             "url": "https://alihealth.taobao.com/web-hospital/login",
-            "account": ["李治", "肖诗敏", "朱文成", "左雪丽"],
+            "account": ["李依", "肖丹", "许力"],
             "options": [
                 {
-                    "loginId": "rldl",
-                    "personName": "李治"
+                    "loginId": "ly123",
+                    "personName": "李依"
                 },
                 {
-                    "loginId": "zrdyf03",
-                    "personName": "肖诗敏"
+                    "loginId": "xd123",
+                    "personName": "肖丹"
                 },
                 {
-                    "loginId": "zwc1029",
-                    "personName": "朱文成"
-                },
-                {
-                    "loginId": "zxlls100998",
-                    "personName": "左雪丽"
+                    "loginId": "xl123",
+                    "personName": "许力"
                 }
             ],
             "auto": true,

@@ -24,8 +24,6 @@ ChannelIdToType = {
 # 浏览器选项配置
 OPTION_TYPES = []
 
-
-
 class Application(tk.Frame):
     def __init__(self, master=None):
         super().__init__(master)
