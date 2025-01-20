@@ -10,7 +10,7 @@ import threading  # 添加到文件开头
 import json
 
 # 添加配置
-CHECK_STATUS_URL = "https://asst-test3.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"  # 替换为实际的接口地址
+CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"  # 替换为实际的接口地址
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
 
 ChannelIdToType = {
