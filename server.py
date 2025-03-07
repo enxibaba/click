@@ -102,7 +102,8 @@ def create_driver(post_data):
             info = {
                 "account": account, 
                 "type": option_type,
-                "login_id": login_id
+                "login_id": login_id,
+                "auto_start": 1,
             }
             driver.execute_script(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
 
@@ -142,10 +143,10 @@ def handle_close_driver():
         "message": "关闭成功" if success else "关闭失败"
     })
 
-@app.route('/click', methods=['POST'])
+@app.route('/simulate_click', methods=['POST'])
 def handle_click():
     data = request.get_json()
-    driver_name = f"{data.get('account')}_{data.get('type')}"
+    driver_name = data.get('name')
     
     if driver_name not in driver_map:
         return jsonify({"success": False, "message": "浏览器未启动"})
@@ -158,8 +159,8 @@ def handle_click():
     driver_data['last_time'] = datetime.now()
     success = click_element(
         driver_data['driver'],
-        data.get('find_type'),
-        data.get('find_value')
+        data.get('type'),
+        data.get('selector')
     )
     
     return jsonify({

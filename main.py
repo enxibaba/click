@@ -9,7 +9,7 @@ from server import ServerThread
 import threading  # 添加到文件开头
 import json
 
-# 添加配置
+# 添加配置 // 10.19.210.93:9926  // asst.jhjk.com.cn
 CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"  # 替换为实际的接口地址
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
 
@@ -19,6 +19,11 @@ ChannelIdToType = {
     "50": 3,
     "51": 5,
     "53": 5
+}
+
+TypeToPath = {
+    1: '/prescriptionplatform/verify',
+    5: '/chat-merchant/index.html'
 }
 
 # 浏览器选项配置
@@ -43,6 +48,8 @@ class Application(tk.Frame):
         # 添加自动上下线相关属性
         self.auto_switch = tk.BooleanVar(value=False)
         self.switch_timer = None
+
+        self.test_btn = None
         
         self.pack()
         self.read_config_Info()
@@ -96,6 +103,10 @@ class Application(tk.Frame):
             command=self.toggle_auto_switch
         )
         self.auto_switch_check.grid(row=4, column=1, pady=16, sticky='W')
+
+        self.test_btn = tk.Button(self, text="测试")
+        self.test_btn["command"] = self.test_action
+        self.test_btn.grid(row=4, column=2, pady=16, sticky='W')
        
 
     def read_config_Info(self):
@@ -126,6 +137,10 @@ class Application(tk.Frame):
                 print(f"读取配置文件失败: {str(e)}")
                 OPTION_TYPES = []
         
+    def test_action(self):
+        """测试功能"""
+        self.process_offline("dian1", 5)
+
 
     def setting_action(self):
         """打开设置窗口"""
@@ -342,9 +357,7 @@ class Application(tk.Frame):
                         channel_type = ChannelIdToType.get(f"{businessChannelId}", None)
                         # 检查该渠道是否需要自动处理
                         if channel_type and any(opt['businessChannelId'] == f"{businessChannelId}" and opt.get('auto', True) for opt in OPTION_TYPES):
-                            print("channel_type", channel_type)
                             accounts = channel.get('userShiftInfoList', [])
-                            print("accounts", accounts)
                             for account in accounts:
                                 # 使用 name 字段作为账号标识
                                 account_name = account.get('personName')
@@ -415,15 +428,18 @@ class Application(tk.Frame):
     def process_offline(self, account, channel_type):
         """处理账号下线"""
         try:
+            path = TypeToPath[channel_type]
+            
+            print(path)
             # 执行下线脚本
             script_data = {
                 'account': account,
                 'type': channel_type,
-                'path': '/prescriptionplatform/verify',
+                'path': path,
                 'script': 'window.postMessage({type: "MZ_PLUGIN_LOGOUT"}, "*")'
             }
             result = self.request_server('execute_script', script_data)
-
+            print(f"{result}")
             if not result.get('success'):
                 return False
             if result.get('success'):
