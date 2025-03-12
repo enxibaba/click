@@ -49,7 +49,7 @@ class Application(tk.Frame):
         self.auto_switch = tk.BooleanVar(value=False)
         self.switch_timer = None
 
-        self.test_btn = None
+        # self.test_btn = None
         
         self.pack()
         self.read_config_Info()
@@ -104,9 +104,9 @@ class Application(tk.Frame):
         )
         self.auto_switch_check.grid(row=4, column=1, pady=16, sticky='W')
 
-        self.test_btn = tk.Button(self, text="测试")
-        self.test_btn["command"] = self.test_action
-        self.test_btn.grid(row=4, column=2, pady=16, sticky='W')
+        # self.test_btn = tk.Button(self, text="测试")
+        # self.test_btn["command"] = self.test_action
+        # self.test_btn.grid(row=4, column=2, pady=16, sticky='W')
        
 
     def read_config_Info(self):
