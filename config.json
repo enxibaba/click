@@ -14,15 +14,6 @@
             ],
             "auto": true,
             "extension_path": ["PDD_Auto_Bot.crx"]
-        },
-        {
-            "type": 6,
-            "name": "阿里中医开方",
-            "businessChannelId": "24",
-            "url": "https://app.alihealth.cn/prescriptionplatform_v2",
-            "account": ["dian1", "dian2", "dian3", "dian4"],
-            "auto": false,
-            "extension_path": ["Ali_Chinese_Assistant.crx"]
         }
     ]
 }

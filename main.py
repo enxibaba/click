@@ -8,6 +8,7 @@ from queue import Queue
 from server import ServerThread
 import threading  # 添加到文件开头
 import json
+from utils.logger import logger
 
 # 添加配置 // 10.19.210.93:9926  // asst.jhjk.com.cn
 CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"  # 替换为实际的接口地址
@@ -134,7 +135,7 @@ class Application(tk.Frame):
                 options = data.get("options", [])
                 OPTION_TYPES = options
         except (FileNotFoundError, json.JSONDecodeError) as e:
-                print(f"读取配置文件失败: {str(e)}")
+                logger.error(f"读取配置文件失败: {str(e)}")
                 OPTION_TYPES = []
         
     def test_action(self):
@@ -326,6 +327,7 @@ class Application(tk.Frame):
 
     def check_and_switch(self):
         """检查并执行上下线操作"""
+        logger.info("检查并执行上下线操作")
         try:
             if not self.auto_switch.get():
                 return
@@ -348,7 +350,6 @@ class Application(tk.Frame):
                     timeout=10
                 )
                 result = response.json()
-                print(result.get('data', []))
                 if response.status_code == 200:
                    # 获取所有需要在线的账号（只处理 auto=True 的渠道）
                     online_accounts = set()
@@ -384,35 +385,35 @@ class Application(tk.Frame):
                             channel_type = int(type_str)
                             option = next((opt for opt in OPTION_TYPES if opt['type'] == channel_type), None)
                             if option:
-                                print(f"正在处理上线: {account} (类型 {channel_type})")
+                                logger.info(f"正在处理上线: {account} (类型 {channel_type})")
                                 success = self.process_online(option, account)
                                 if not success:
-                                    print(f"账号 {account} 上线失败，继续处理下一个")
+                                    logger.warning(f"账号 {account} 上线失败，继续处理下一个")
                         except Exception as e:
-                            print(f"处理上线失败 {account}: {str(e)}")
+                            logger.error(f"处理上线失败 {account}: {str(e)}")
                     
                     # 串行处理下线操作
                     for driver_name in to_offline:
                         try:
                             account, type_str = driver_name.rsplit('_', 1)
                             channel_type = int(type_str)
-                            print(f"正在处理下线: {account} (类型 {channel_type})")
+                            logger.info(f"正在处理下线: {account} (类型 {channel_type})")
                             success = self.process_offline(account, channel_type)
                             if not success:
-                                print(f"账号 {account} 下线失败，继续处理下一个")
+                                logger.warning(f"账号 {account} 下线失败，继续处理下一个")
                         except Exception as e:
-                            print(f"处理下线失败 {account}: {str(e)}")
+                            logger.error(f"处理下线失败 {account}: {str(e)}")
 
                   
 
                 else:
-                    print(f"检查状态失败: {result.get('message', '未知错误')}")
+                    logger.error(f"检查状态失败: {result.get('message', '未知错误')}")
 
             except requests.RequestException as e:
-                print(f"请求外部接口失败: {str(e)}")
+                logger.error(f"请求外部接口失败: {str(e)}")
 
         except Exception as e:
-            print(f"自动上下线出错: {str(e)}")
+            logger.error(f"自动上下线出错: {str(e)}")
 
         finally:
             # 如果自动开关仍然开启，设置下一次执行
@@ -430,7 +431,6 @@ class Application(tk.Frame):
         try:
             path = TypeToPath[channel_type]
             
-            print(path)
             # 执行下线脚本
             script_data = {
                 'account': account,
@@ -439,15 +439,15 @@ class Application(tk.Frame):
                 'script': 'window.postMessage({type: "MZ_PLUGIN_LOGOUT"}, "*")'
             }
             result = self.request_server('execute_script', script_data)
-            print(f"{result}")
+
             if not result.get('success'):
                 return False
             if result.get('success'):
-                print(f"账号 {account} (类型 {channel_type}) 已下线")
+                logger.info(f"账号 {account} (类型 {channel_type}) 已下线")
                 return True
             return False
         except Exception as e:
-            print(f"处理账号 {account} 下线失败: {str(e)}")
+            logger.error(f"处理账号 {account} 下线失败: {str(e)}")
             return False
 
     def process_online(self, option, account):
@@ -460,7 +460,7 @@ class Application(tk.Frame):
                 None
             )
             if not account_item:
-                print(f"未找到账号 {account} 的登录信息")
+                logger.warning(f"未找到账号 {account} 的登录信息")
                 return False
             
             # 创建新的浏览器实例
@@ -478,14 +478,14 @@ class Application(tk.Frame):
             
             result = self.request_server('create_driver', post_data)
             if result.get('success'):
-                print(f"账号 {account} (类型 {option['type']}) 已上线")
+                logger.info(f"账号 {account} (类型 {option['type']}) 已上线")
                 return True
             else:
-                print(f"账号 {account} 上线失败: {result.get('message')}")
+                logger.error(f"账号 {account} 上线失败: {result.get('message')}")
                 return False
 
         except Exception as e:
-            print(f"处理账号 {account} 上线失败: {str(e)}")
+            logger.error(f"处理账号 {account} 上线失败: {str(e)}")
             return False
 
 # 创建主窗口
