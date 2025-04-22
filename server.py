@@ -85,15 +85,22 @@ def create_driver(post_data):
         if extension_paths:
             for path in extension_paths:
                 options.add_extension(path)
-                
+
         options.add_argument('user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36')
         options.add_argument('--disable-blink-features=AutomationControlled')
         options.add_argument(f"--user-data-dir={cookie_path}/{driver_name}")
         options.add_argument("--disable-gpu")
         options.add_argument('--no-sandbox')
         options.add_argument('--disable-popup-blocking')
+        options.add_argument("--disable-software-rasterize")
         options.add_experimental_option('excludeSwitches', ['enable-automation'])
         options.add_experimental_option('useAutomationExtension', False)
+        # 设置语言: 设置浏览器的语言为常见的语言
+        options.add_argument('--lang=zh-CN')
+        # 禁用通知: 禁用浏览器的通知功能
+        prefs = {"profile.default_content_setting_values.notifications": 2}
+        options.add_experimental_option("prefs", prefs)
+        # webdriver 添加 反爬虫 策略
 
         driver = webdriver.Chrome(options=options)
         try:
@@ -181,8 +188,6 @@ def handle_check_online():
         })
 
      return jsonify({"success": True, "message": "服务正常", "data": result})
-
-
 
 @app.route('/execute_script', methods=['POST'])
 def handle_execute_script():
@@ -286,6 +291,7 @@ def handle_get_drivers():
             "success": False,
             "message": str(e)
         })
+
 
 class ServerThread(threading.Thread):
     def __init__(self, host='127.0.0.1', port=9911):
