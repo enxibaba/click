@@ -24,5 +24,6 @@ logger.add(
     retention="30 days",  # 保留30天
     format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
     encoding="utf-8",
-    level="DEBUG"
+    level="INFO",  # 确保INFO级别的日志也被记录
+    enqueue=True  # 使用队列方式写入，避免多线程问题
 )

@@ -1,0 +1,31 @@
+{
+    "options": [
+        {
+            "type": 2,
+            "name": "京东天猫拼多多审方",
+            "businessChannelId": "12",
+            "url": "https://rx.shop.jd.com/rx/rxInfo_list.action",
+            "account": ["dian1", "dian2", "dian3", "dian4"],
+            "auto": false,
+            "extension_path": ["JD_Reviewer_Assistant.crx", "TM_Reviewer_Assistant.crx", "PDD_Reviewer_Assistant.crx"]
+        },
+        {
+            "type": 7,
+            "name": "抖音药房助手",
+            "businessChannelId": "80",
+            "url": "https://fxg.jinritemai.com/ffa/instant-retail-industry/medicine/prescription/list",
+            "account": ["dian1", "dian2", "dian3", "dian4"],
+            "auto": false,
+            "extension_path": ["DY_Reviewer_Assistant.crx"]
+        },
+        {
+            "type": 8,
+            "name": "美团药房助手",
+            "businessChannelId": "77",
+            "url": "https://yiyao.meituan.com/main/frame#/page/ysorder#/",
+            "account": ["dian1", "dian2", "dian3", "dian4"],
+            "auto": false,
+            "extension_path": ["MT_YF_Reviewer_Assistant.crx"]
+        }
+    ]
+}

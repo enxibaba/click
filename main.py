@@ -57,7 +57,6 @@ class Application(tk.Frame):
         self.create_widgets()
         self.select_option(None)
 
-
     def create_widgets(self):
         """创建UI组件"""
         # 启动服务按钮
@@ -108,7 +107,6 @@ class Application(tk.Frame):
         # self.test_btn = tk.Button(self, text="测试")
         # self.test_btn["command"] = self.test_action
         # self.test_btn.grid(row=4, column=2, pady=16, sticky='W')
-       
 
     def read_config_Info(self):
         """读取保存的配置信息"""
@@ -141,7 +139,6 @@ class Application(tk.Frame):
     def test_action(self):
         """测试功能"""
         self.process_offline("dian1", 5)
-
 
     def setting_action(self):
         """打开设置窗口"""
