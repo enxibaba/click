@@ -10,6 +10,7 @@ import threading  # 添加到文件开头
 import json
 from utils.logger import logger
 
+
 # 添加配置 // 10.19.210.93:9926  // asst.jhjk.com.cn
 CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"  # 替换为实际的接口地址
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
@@ -33,6 +34,13 @@ OPTION_TYPES = []
 class Application(tk.Frame):
     def __init__(self, master=None):
         super().__init__(master)
+        self.cookie_path_button = None
+        self.ext_browser_button = None
+        self.stop_button = None
+        self.account_option_menu = None
+        self.auto_switch_check = None
+        self.option_menu = None
+        self.start_button = None
         self.master = master
         self.server = None
         self.ext_path_entry = None
@@ -53,7 +61,7 @@ class Application(tk.Frame):
         # self.test_btn = None
         
         self.pack()
-        self.read_config_Info()
+        self.read_config_info()
         self.create_widgets()
         self.select_option(None)
 
@@ -108,7 +116,7 @@ class Application(tk.Frame):
         # self.test_btn["command"] = self.test_action
         # self.test_btn.grid(row=4, column=2, pady=16, sticky='W')
 
-    def read_config_Info(self):
+    def read_config_info(self):
         """读取保存的配置信息"""
         # 读取插件路径
         try:
