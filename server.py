@@ -292,13 +292,21 @@ def handle_get_drivers():
             "message": str(e)
         })
 
+# 重启所有运行的 driver
+@app.route('/restart_all_drivers', methods=['POST'])
+def handle_restart_all_drivers():
+    """重启所有运行的 driver"""
+    for name, data in list(driver_map.items()):
+        create_driver(data['data'])
+    return jsonify({"success": True, "message": "重启成功"})
 
 class ServerThread(threading.Thread):
-    def __init__(self, host='127.0.0.1', port=9911):
+    def __init__(self, host='127.0.0.1', port=9911, configInfo={}):
         threading.Thread.__init__(self)
         self.host = host
         self.port = port
         self.server = None
+        self.configInfo = configInfo
 
     def run(self):
         self.server = WSGIServer((self.host, self.port), app)

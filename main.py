@@ -291,7 +291,7 @@ class Application(tk.Frame):
         """启动后端服务"""
             
         # 始终在本地启动服务
-        self.server = ServerThread(host='127.0.0.1')
+        self.server = ServerThread(host='127.0.0.1', configInfo=OPTION_TYPES)
         self.server.start()
         self.port_label["text"] = "服务端口: 9911"
 
