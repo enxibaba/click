@@ -8,7 +8,7 @@ from queue import Queue
 from server import ServerThread
 import threading  # 添加到文件开头
 import json
-from utils.logger import logger
+from utils.logger import logger  # 从 utils 包导入 logger
 
 
 # 添加配置 // 10.19.210.93:9926  // asst.jhjk.com.cn
@@ -273,6 +273,8 @@ class Application(tk.Frame):
             ] if self.option["extension_path"] else None
         }
 
+        logger.info(f"启动浏览器请求数据: {post_data}")
+
         # 在新线程中启动浏览器
         Thread(target=self._create_driver_thread, args=(post_data,), daemon=True).start()
 
@@ -289,7 +291,8 @@ class Application(tk.Frame):
 
     def start_service(self):
         """启动后端服务"""
-            
+        
+        logger.info("启动后端服务")
         # 始终在本地启动服务
         self.server = ServerThread(host='127.0.0.1', configInfo=OPTION_TYPES)
         self.server.start()

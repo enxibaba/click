@@ -1,29 +1,30 @@
-from loguru import logger
+# 使用 Python 标准库的 logging 模块
+import logging
 import sys
 import os
+
+# 创建 logger 对象
+logger = logging.getLogger('app')
+logger.setLevel(logging.INFO)
 
 # 创建日志目录
 log_dir = "logs"
 if not os.path.exists(log_dir):
     os.makedirs(log_dir)
 
-# 移除默认的处理器
-logger.remove()
+# 创建控制台处理器
+console_handler = logging.StreamHandler(sys.stdout)
+console_handler.setLevel(logging.INFO)
+console_formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d - %(message)s')
+console_handler.setFormatter(console_formatter)
+logger.addHandler(console_handler)
 
-# 添加控制台处理器
-logger.add(
-    sys.stdout,
-    format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
-    level="INFO"
-)
+# 创建文件处理器
+file_handler = logging.FileHandler(os.path.join(log_dir, "app.log"), encoding='utf-8')
+file_handler.setLevel(logging.INFO)
+file_formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(name)s:%(funcName)s:%(lineno)d - %(message)s')
+file_handler.setFormatter(file_formatter)
+logger.addHandler(file_handler)
 
-# 添加文件处理器
-logger.add(
-    os.path.join(log_dir, "app_{time:YYYY-MM-DD}.log"),
-    rotation="00:00",  # 每天轮换
-    retention="30 days",  # 保留30天
-    format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
-    encoding="utf-8",
-    level="INFO",  # 确保INFO级别的日志也被记录
-    enqueue=True  # 使用队列方式写入，避免多线程问题
-)
+# 显式导出 logger
+__all__ = ['logger']
