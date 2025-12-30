@@ -110,7 +110,7 @@ def create_driver(post_data):
         prefs = {"profile.default_content_setting_values.notifications": 2}
         options.add_experimental_option("prefs", prefs)
          # 设置窗口大小
-        base_width = random.randint(500, 1200)
+        base_width = random.randint(1000, 1200)
         common_ratios = [16 / 9, 16 / 10, 4 / 3, 21 / 9]
         selected_ratio = random.choice(common_ratios)
         height = int(base_width / selected_ratio)
@@ -147,7 +147,6 @@ def create_driver(post_data):
 
     except Exception as e:
         return {"success": False, "code": 200, "message": str(e)}
-
 
 def cubic_bezier_curve(x1, y1, x2, y2, x_cp1=1, y_cp1=2, x_cp2=2, y_cp2=-1, num_points=20):
     """
@@ -220,21 +219,59 @@ def handle_slider_selenium3(driver, base_width):
     base_width -- 窗口基础宽度，用于计算贝塞尔曲线点数
     """
     try:
-        # 等待滑块元素出现（最多等待10秒）
+        # 先切换回主文档
+        driver.switch_to.default_content()
+        
+        # 等待并切换到外层 iframe (J_loginIframe)
         wait = WebDriverWait(driver, 10)
+        try:
+            # 第一步：切换到 J_loginIframe
+            outer_iframe = wait.until(
+                EC.presence_of_element_located((By.ID, 'J_loginIframe'))
+            )
+            driver.switch_to.frame(outer_iframe)
+            print("已切换到外层 iframe (J_loginIframe)")
+            
+            # 第二步：在 J_loginIframe 内部切换到 baxia-dialog-content
+            inner_iframe = wait.until(
+                EC.presence_of_element_located((By.ID, 'baxia-dialog-content'))
+            )
+            driver.switch_to.frame(inner_iframe)
+            print("已切换到内层 iframe (baxia-dialog-content)")
+            
+        except Exception as iframe_error:
+            print(f"切换 iframe 失败: {iframe_error}")
+            # 打印当前页面的所有 iframe 供调试
+            driver.switch_to.default_content()
+            iframes = driver.find_elements(By.TAG_NAME, 'iframe')
+            print(f"主页面上有 {len(iframes)} 个 iframe")
+            for idx, frame in enumerate(iframes):
+                frame_id = frame.get_attribute('id')
+                frame_name = frame.get_attribute('name')
+                print(f"  iframe {idx}: id={frame_id}, name={frame_name}")
+        
+        # 等待滑块容器出现
+        print("driver:", driver)
+        container = wait.until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, '#nocaptcha'))
+        )
+        print("找到滑块容器")
+        
+        # 等待并获取可拖动的滑块按钮元素
         slider_element = wait.until(
             EC.presence_of_element_located((By.CSS_SELECTOR, '#nc_1_n1z'))
         )
+        print("找到滑块按钮")
         
         # 起始点的随机偏移
         x1, y1 = random.randint(0, 40), random.randint(0, 30)
         
         # 获取轨道宽度
-        nocaptcha_element = driver.find_element(By.CSS_SELECTOR, '#nocaptcha')
-        trough_width = int(nocaptcha_element.size['width'])
+        track_element = driver.find_element(By.CSS_SELECTOR, '#nc_1_n1t')
+        trough_width = int(track_element.size['width'])
         print("trough_width:", trough_width)
         
-        # 获取滑块尺寸
+        # 获取滑块按钮尺寸
         slider_width = int(slider_element.size['width'])
         slider_height = int(slider_element.size['height'])
         print("slider_width:", slider_width)
@@ -480,7 +517,7 @@ def handle_restart_all_drivers():
 def handle_simulate_slider():
     """模拟用户滑动滑块"""
     data = request.get_json()
-    driver_name = f"{data.get('account')}_{data.get('type')}"
+    driver_name = data.get('name')
     
     if driver_name not in driver_map:
         return jsonify({"success": False, "message": "浏览器未启动"})
@@ -528,4 +565,5 @@ class ServerThread(threading.Thread):
 
 if __name__ == '__main__':
     server = ServerThread()
+    server.start() 
     server.start() 
