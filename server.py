@@ -343,7 +343,7 @@ def handle_slider_drissionpage(page, base_width):
         
         print(f"开始拖动滑块，轨迹点数: {len(differences)}")
         
-        # 使用 DrissionPage Actions 原生方式（参照 ali1688.py）
+        # 使用 DrissionPage Actions 原生方式
         ac = page.actions
         
         # 1. 先随机移动到滑块附近区域（模拟用户鼠标移动）

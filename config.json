@@ -21,7 +21,7 @@
                 }
             ],
             "auto": true,
-            "extension_path": ["rtce", "zhiwen"]
+            "extension_path": ["fingerprint-guard"]
         },
         {
             "type": 2,
