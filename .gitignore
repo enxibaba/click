@@ -3,3 +3,9 @@ build
 dist
 venv
 logs
+
+# Python 缓存文件
+__pycache__/
+*.py[cod]
+*$py.class
+*.so

@@ -21,7 +21,7 @@
                 }
             ],
             "auto": true,
-            "extension_path": ["fingerprint.crx", "WebRTC.crx"]
+            "extension_path": ["rtce", "zhiwen"]
         },
         {
             "type": 2,

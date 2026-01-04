@@ -1,10 +1,6 @@
 from random import randint
 from flask import Flask, jsonify, request
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.common.action_chains import ActionChains
+from DrissionPage import ChromiumPage, ChromiumOptions
 import threading
 from datetime import datetime
 from gevent.pywsgi import WSGIServer
@@ -20,31 +16,56 @@ CORS(app)
 # 全局变量
 driver_map = {}  # 存储浏览器驱动实例
 
-# 定义Selenium查找元素的方式映射
+# 定义查找元素的方式映射
 FIND_TYPES = {
-    "id": By.ID,
-    "class": By.CLASS_NAME,
-    "css": By.CSS_SELECTOR,
-    "xpath": By.XPATH,
-    "name": By.NAME,
-    "tag_name": By.TAG_NAME,
-    "link_text": By.LINK_TEXT,
-    "partial_link_text": By.PARTIAL_LINK_TEXT
+    "id": "#",
+    "class": ".",
+    "css": "",
+    "xpath": "xpath:",
+    "name": "@name=",
+    "tag_name": "tag:",
+    "link_text": "text:",
+    "partial_link_text": "text:"
 }
 
-def is_browser_alive(driver):
+def is_browser_alive(page):
     """检查浏览器是否存活"""
     try:
-        return len(driver.window_handles) > 0
+        # DrissionPage 4.x 检查页面是否存活的方式
+        # 尝试访问页面属性，如果失败说明已关闭
+        _ = page.url
+        return True
     except Exception:
         return False
 
-def click_element(driver, find_type, find_value):
+def click_element(page, find_type, find_value):
     """执行点击操作"""
     try:
-        element = driver.find_element(FIND_TYPES[find_type], find_value)
-        element.click()
-        return True
+        # 根据查找类型构造选择器
+        if find_type == "id":
+            selector = f"#{find_value}"
+        elif find_type == "class":
+            selector = f".{find_value}"
+        elif find_type == "css":
+            selector = find_value
+        elif find_type == "xpath":
+            selector = f"xpath:{find_value}"
+        elif find_type == "name":
+            selector = f"@name={find_value}"
+        elif find_type == "tag_name":
+            selector = f"tag:{find_value}"
+        elif find_type == "link_text":
+            selector = f"text:{find_value}"
+        elif find_type == "partial_link_text":
+            selector = f"text:{find_value}"
+        else:
+            selector = find_value
+            
+        element = page.ele(selector)
+        if element:
+            element.click()
+            return True
+        return False
     except Exception as e:
         print(f"点击失败: {str(e)}")
         return False
@@ -52,8 +73,8 @@ def click_element(driver, find_type, find_value):
 def close_driver(name):
     """关闭指定的浏览器实例"""
     try:
-        driver = driver_map[name]['driver']
-        driver.quit()
+        page = driver_map[name]['driver']
+        page.quit()
         del driver_map[name]
         return True
     except Exception as e:
@@ -87,62 +108,77 @@ def create_driver(post_data):
         close_driver(driver_name)
 
     try:
-        options = webdriver.ChromeOptions()
+        # 创建 ChromiumOptions 配置
+        options = ChromiumOptions()
+        
+        # 添加扩展
         if extension_paths:
             for path in extension_paths:
                 options.add_extension(path)
-
         
-        options.add_argument('user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36')
-        options.add_argument('--disable-blink-features=AutomationControlled')
-        options.add_argument(f"--user-data-dir={cookie_path}/{driver_name}")
-        options.add_argument("--disable-gpu")
-        options.add_argument('--no-sandbox')
-        options.add_argument('--ignore-certificate-errors')
-        options.add_argument('--disable-web-security')
-        options.add_argument('--disable-popup-blocking')
-        options.add_argument("--disable-software-rasterize")
-        options.add_experimental_option('excludeSwitches', ['enable-automation'])
-        options.add_experimental_option('useAutomationExtension', False)
-        # 设置语言: 设置浏览器的语言为常见的语言
-        options.add_argument('--lang=zh-CN')
-        # 禁用通知: 禁用浏览器的通知功能
-        prefs = {"profile.default_content_setting_values.notifications": 2}
-        options.add_experimental_option("prefs", prefs)
-         # 设置窗口大小
-        base_width = random.randint(1000, 1200)
-        common_ratios = [16 / 9, 16 / 10, 4 / 3, 21 / 9]
+        # 设置用户数据目录
+        options.set_user_data_path(f"{cookie_path}/{driver_name}")
+        
+        # 设置 User-Agent
+        # options.set_user_agent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36')
+        
+        # 添加启动参数
+        options.set_argument('--disable-blink-features=AutomationControlled')
+        options.set_argument("--disable-gpu")
+        options.set_argument('--no-sandbox')
+        options.set_argument('--ignore-certificate-errors')
+        options.set_argument('--disable-web-security')
+        options.set_argument('--disable-popup-blocking')
+        options.set_argument("--disable-software-rasterize")
+        options.set_argument('--lang=zh-CN')
+        
+        # 禁用自动化特征
+        options.set_pref('excludeSwitches', ['enable-automation'])
+        options.set_pref('useAutomationExtension', False)
+        
+        # 禁用通知
+        options.set_pref("profile.default_content_setting_values.notifications", 2)
+        
+        # 设置窗口大小
+        base_width = random.randint(1000, 1400)
+        common_ratios = [16 / 9, 16 / 10, 4 / 3]
         selected_ratio = random.choice(common_ratios)
         height = int(base_width / selected_ratio)
-        options.add_argument(f'--window-size={base_width},{height}')
-        # webdriver 添加 反爬虫 策略
+        options.set_argument(f'--window-size={base_width},{height}')
 
-        driver = webdriver.Chrome(options=options)
+        # 创建 ChromiumPage 实例
+        page = ChromiumPage(addr_or_opts=options)
+        
         try:
-            driver.get(url)
+            # 访问目标 URL
+            page.get(url)
 
+            # 设置 localStorage
             info = {
                 "account": account, 
                 "type": option_type,
                 "login_id": login_id,
                 "auto_start": 1,
             }
-            driver.execute_script(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
+            page.run_js(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
 
-            if len(driver.window_handles) > 0:
+            # 检查页面是否成功打开
+            try:
+                # 尝试访问页面 URL 来验证浏览器是否正常
+                _ = page.url
                 driver_map[driver_name] = {
-                    'driver': driver,
+                    'driver': page,
                     'data': post_data,
                     'last_time': datetime.now(),
                     'base_width': base_width,
                     'height': height
                 }
                 return {"success": True, "code": 200, "message": "创建成功"}
-            else:
-                driver.quit()
+            except:
+                page.quit()
                 return {"success": False, "code": 200, "message": "页面打开失败"}
         except Exception as e:
-            driver.quit()
+            page.quit()
             return {"success": False, "code": 200, "message": str(e)}
 
     except Exception as e:
@@ -210,96 +246,84 @@ def get_points_jian(points):
         differences.append((dx, dy))
     return differences
 
-def handle_slider_selenium3(driver, base_width):
+def handle_slider_drissionpage(page, base_width):
     """
-    使用 Selenium 3.14 处理滑块验证码
+    使用 DrissionPage 处理滑块验证码
     
     参数:
-    driver -- Selenium WebDriver 实例
+    page -- DrissionPage ChromiumPage 实例
     base_width -- 窗口基础宽度，用于计算贝塞尔曲线点数
     """
     try:
         # 先切换回主文档
-        driver.switch_to.default_content()
+        page.get_frame('main')
         
         # 等待并切换到外层 iframe (J_loginIframe)
-        wait = WebDriverWait(driver, 10)
         try:
             # 第一步：切换到 J_loginIframe
-            outer_iframe = wait.until(
-                EC.presence_of_element_located((By.ID, 'J_loginIframe'))
-            )
-            driver.switch_to.frame(outer_iframe)
-            print("已切换到外层 iframe (J_loginIframe)")
-            
-            # 第二步：在 J_loginIframe 内部切换到 baxia-dialog-content
-            inner_iframe = wait.until(
-                EC.presence_of_element_located((By.ID, 'baxia-dialog-content'))
-            )
-            driver.switch_to.frame(inner_iframe)
-            print("已切换到内层 iframe (baxia-dialog-content)")
-            
+            outer_iframe = page.get_frame('#J_loginIframe', timeout=10)
+            if outer_iframe:
+                print("已切换到外层 iframe (J_loginIframe)")
+                
+                # 第二步：在 J_loginIframe 内部切换到 baxia-dialog-content
+                inner_iframe = outer_iframe.get_frame('#baxia-dialog-content', timeout=10)
+                if inner_iframe:
+                    print("已切换到内层 iframe (baxia-dialog-content)")
+                    target_frame = inner_iframe
+                else:
+                    print("未找到内层 iframe，使用外层 iframe")
+                    target_frame = outer_iframe
+            else:
+                print("未找到外层 iframe")
+                target_frame = page
+                
         except Exception as iframe_error:
             print(f"切换 iframe 失败: {iframe_error}")
-            # 打印当前页面的所有 iframe 供调试
-            driver.switch_to.default_content()
-            iframes = driver.find_elements(By.TAG_NAME, 'iframe')
-            print(f"主页面上有 {len(iframes)} 个 iframe")
-            for idx, frame in enumerate(iframes):
-                frame_id = frame.get_attribute('id')
-                frame_name = frame.get_attribute('name')
-                print(f"  iframe {idx}: id={frame_id}, name={frame_name}")
+            target_frame = page
         
         # 等待滑块容器出现
-        print("driver:", driver)
-        container = wait.until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, '#nocaptcha'))
-        )
+        print("page:", page)
+        container = target_frame.ele('#nocaptcha', timeout=10)
+        if not container:
+            print("未找到滑块容器")
+            return False
         print("找到滑块容器")
         
         # 等待并获取可拖动的滑块按钮元素
-        slider_element = wait.until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, '#nc_1_n1z'))
-        )
+        slider_element = target_frame.ele('#nc_1_n1z', timeout=10)
+        if not slider_element:
+            print("未找到滑块按钮")
+            return False
         print("找到滑块按钮")
         
         # 起始点的随机偏移
         x1, y1 = random.randint(0, 40), random.randint(0, 30)
         
         # 获取轨道宽度
-        track_element = driver.find_element(By.CSS_SELECTOR, '#nc_1_n1t')
-        trough_width = int(track_element.size['width'])
+        track_element = target_frame.ele('#nc_1_n1t')
+        if not track_element:
+            print("未找到轨道元素")
+            return False
+            
+        # 获取轨道宽度（兼容不同版本的 DrissionPage）
+        try:
+            trough_width = int(track_element.rect.size[0])
+        except:
+            # 如果 rect 不可用，使用 JavaScript 获取
+            trough_width = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1t').offsetWidth"))
         print("trough_width:", trough_width)
         
-        # 获取滑块按钮尺寸
-        slider_width = int(slider_element.size['width'])
-        slider_height = int(slider_element.size['height'])
+        # 获取滑块按钮尺寸（兼容不同版本的 DrissionPage）
+        try:
+            slider_rect = slider_element.rect
+            slider_width = int(slider_rect.size[0])
+            slider_height = int(slider_rect.size[1])
+        except:
+            # 如果 rect 不可用，使用 JavaScript 获取
+            slider_width = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1z').offsetWidth"))
+            slider_height = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1z').offsetHeight"))
         print("slider_width:", slider_width)
         print("slider_height:", slider_height)
-        
-        # 1. 先随机移动到滑块附近区域（模拟用户鼠标移动）
-        near_x = random.randint(1, slider_width + 50)
-        near_y = random.randint(0, slider_height + 50)
-        
-        # 移动到页面左上角作为起始点
-        ActionChains(driver).move_to_element_with_offset(
-            driver.find_element(By.TAG_NAME, 'body'), 0, 0
-        ).perform()
-        time.sleep(0.1)
-        
-        # 移动到滑块附近
-        ActionChains(driver).move_by_offset(near_x, near_y).perform()
-        time.sleep(random.uniform(0.1, 0.3))
-        
-        # 2. 在滑块按钮范围内随机选择起始点
-        offset_x = random.randint(int(slider_width * 0.2), int(slider_width * 0.8))
-        offset_y = random.randint(int(slider_height * 0.2), int(slider_height * 0.8))
-        
-        # 3. 缓慢移动到滑块上的随机位置（模拟用户瞄准）
-        ActionChains(driver).move_to_element_with_offset(
-            slider_element, offset_x, offset_y
-        ).perform()
-        time.sleep(random.uniform(0.1, 0.5))
         
         # 计算目标点
         slider_x = int(trough_width - slider_width)
@@ -317,22 +341,39 @@ def handle_slider_selenium3(driver, base_width):
         )
         differences = get_points_jian(points)
         
-        # 移动到滑块起始位置
-        ActionChains(driver).move_to_element_with_offset(
-            slider_element, x1, y1
-        ).perform()
-        time.sleep(0.05)
+        print(f"开始拖动滑块，轨迹点数: {len(differences)}")
         
-        # 按住鼠标左键
-        ActionChains(driver).click_and_hold(slider_element).perform()
+        # 使用 DrissionPage Actions 原生方式（参照 ali1688.py）
+        ac = page.actions
         
-        # 按照贝塞尔曲线轨迹移动
-        for dx, dy in differences:
-            ActionChains(driver).move_by_offset(dx, dy).perform()
+        # 1. 先随机移动到滑块附近区域（模拟用户鼠标移动）
+        near_x = random.randint(1, slider_width + 50)
+        near_y = random.randint(0, slider_height + 50)
+        ac.move(near_x, near_y, duration=random.uniform(0.2, 0.5))
+        time.sleep(random.uniform(0.1, 0.3))
+        
+        # 2. 在滑块按钮范围内随机选择起始点
+        offset_x = random.randint(int(slider_width * 0.2), int(slider_width * 0.8))
+        offset_y = random.randint(int(slider_height * 0.2), int(slider_height * 0.8))
+        
+        # 3. 缓慢移动到滑块上的随机位置（模拟用户瞄准）
+        ac.move_to(slider_element, offset_x=offset_x, offset_y=offset_y, duration=random.uniform(0.1, 0.3))
+        time.sleep(random.uniform(0.1, 0.5))
+        
+        # 4. 移动到起始点并按住滑块
+        ac.move_to(slider_element, offset_x=x1, offset_y=y1).hold()
+        
+        # 5. 按照贝塞尔曲线轨迹移动
+        for idx, (dx, dy) in enumerate(differences):
+            ac.move(dx, dy, duration=0)
             time.sleep(random.uniform(0, 0.01))
+            
+            # 每隔一段打印进度
+            if idx % 50 == 0:
+                print(f"拖动进度: {idx}/{len(differences)}")
         
-        # 释放鼠标
-        ActionChains(driver).release().perform()
+        # 6. 释放鼠标
+        ac.release()
         time.sleep(2)
         
         print("滑块拖动完成")
@@ -416,20 +457,16 @@ def handle_execute_script():
         return jsonify({"success": False, "message": "浏览器未启动"})
         
     driver_data = driver_map[driver_name]
-    driver = driver_data['driver']
+    page = driver_data['driver']
     
-    if not is_browser_alive(driver):
+    if not is_browser_alive(page):
         del driver_map[driver_name]
         return jsonify({"success": False, "message": "浏览器已关闭"})
     
     try:
-        # 确保切换到一个有效的标签页
-        if len(driver.window_handles) > 0:
-            driver.switch_to.window(driver.window_handles[0])
-        
         # 如果没有指定path，在当前标签页执行
         if not target_path:
-            result = driver.execute_script(script)
+            result = page.run_js(script)
             return jsonify({
                 "success": True,
                 "message": "脚本执行成功",
@@ -437,23 +474,24 @@ def handle_execute_script():
             })
 
         # 如果指定了path，查找目标标签页
-        target_handle = None
-        for handle in driver.window_handles:
-            driver.switch_to.window(handle)
-            current_path = urlparse(driver.current_url).path
+        tabs = page.get_tabs()
+        target_tab = None
+        
+        for tab in tabs:
+            current_path = urlparse(tab.url).path
             if current_path == target_path:
-                target_handle = handle
+                target_tab = tab
                 break
         
-        if not target_handle:
+        if not target_tab:
             return jsonify({
                 "success": False,
                 "message": f"未找到路径为 '{target_path}' 的标签页"
             })
 
         # 切换到目标标签页并执行脚本
-        driver.switch_to.window(target_handle)
-        result = driver.execute_script(script)
+        target_tab.set.activate()
+        result = target_tab.run_js(script)
         
         return jsonify({
             "success": True,
@@ -523,22 +561,17 @@ def handle_simulate_slider():
         return jsonify({"success": False, "message": "浏览器未启动"})
         
     driver_data = driver_map[driver_name]
-    driver = driver_data['driver']
+    page = driver_data['driver']
     
-    if not is_browser_alive(driver):
+    if not is_browser_alive(page):
         del driver_map[driver_name]
         return jsonify({"success": False, "message": "浏览器已关闭"})
     
     try:
-        # 确保切换到当前活动的标签页
-        if len(driver.window_handles) > 0:
-            driver.switch_to.window(driver.window_handles[-1])
-            # 处理滑块
-            success = handle_slider_selenium3(driver, driver_data['base_width'])
-            if not success:
-                return jsonify({"success": False, "message": "滑块滑动失败"})
-            
-
+        # 处理滑块
+        success = handle_slider_drissionpage(page, driver_data['base_width'])
+        if not success:
+            return jsonify({"success": False, "message": "滑块滑动失败"})
         
         return jsonify({"success": True, "message": "滑块滑动成功"})
         
@@ -565,5 +598,4 @@ class ServerThread(threading.Thread):
 
 if __name__ == '__main__':
     server = ServerThread()
-    server.start() 
-    server.start() 
+    server.start()
