@@ -3,6 +3,7 @@ build
 dist
 venv
 logs
+.venv
 
 # Python 缓存文件
 __pycache__/

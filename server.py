@@ -1,6 +1,7 @@
 from random import randint
 from flask import Flask, jsonify, request
 from DrissionPage import ChromiumPage, ChromiumOptions
+from DrissionPage._units.scroller import PageScroller as Scroller
 import threading
 from datetime import datetime
 from gevent.pywsgi import WSGIServer
@@ -15,6 +16,19 @@ CORS(app)
 
 # 全局变量
 driver_map = {}  # 存储浏览器驱动实例
+_port_counter = 9999  # 起始端口号，用于为每个实例分配不同端口
+_port_lock = threading.Lock()  # 端口分配锁
+
+def get_available_port():
+    """获取一个可用的端口号"""
+    global _port_counter
+    with _port_lock:
+        port = _port_counter
+        _port_counter += 1
+        # 如果端口超过 65535，重置到起始端口
+        if _port_counter > 65535:
+            _port_counter = 9999
+        return port
 
 # 定义查找元素的方式映射
 FIND_TYPES = {
@@ -108,47 +122,60 @@ def create_driver(post_data):
         close_driver(driver_name)
 
     try:
+
+          # 为每个实例分配唯一的端口
+        port = get_available_port()
         # 创建 ChromiumOptions 配置
         options = ChromiumOptions()
-        
+
+        options.set_local_port(port).set_user_data_path(f"{cookie_path}/{driver_name}")
+
         # 添加扩展
         if extension_paths:
             for path in extension_paths:
                 options.add_extension(path)
         
-        # 设置用户数据目录
-        options.set_user_data_path(f"{cookie_path}/{driver_name}")
-        
         # 设置 User-Agent
         # options.set_user_agent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36')
         
         # 添加启动参数
-        options.set_argument('--disable-blink-features=AutomationControlled')
-        options.set_argument("--disable-gpu")
-        options.set_argument('--no-sandbox')
-        options.set_argument('--ignore-certificate-errors')
-        options.set_argument('--disable-web-security')
-        options.set_argument('--disable-popup-blocking')
-        options.set_argument("--disable-software-rasterize")
-        options.set_argument('--lang=zh-CN')
+        # options.set_argument('--disable-blink-features=AutomationControlled')
+        # options.set_argument("--disable-gpu")
+        # options.set_argument('--no-sandbox')
+        # options.set_argument('--ignore-certificate-errors')
+        # options.set_argument('--disable-web-security')
+        # options.set_argument('--disable-popup-blocking')
+        # options.set_argument("--disable-software-rasterize")
+        # options.set_argument('--lang=zh-CN')
         
         # 禁用自动化特征
-        options.set_pref('excludeSwitches', ['enable-automation'])
-        options.set_pref('useAutomationExtension', False)
+        # options.set_pref('excludeSwitches', ['enable-automation'])
+        # options.set_pref('useAutomationExtension', False)
         
         # 禁用通知
-        options.set_pref("profile.default_content_setting_values.notifications", 2)
+        # options.set_pref("profile.default_content_setting_values.notifications", 2)
         
         # 设置窗口大小
-        base_width = random.randint(1000, 1400)
+        base_width = random.randint(1200, 1400)
         common_ratios = [16 / 9, 16 / 10, 4 / 3]
         selected_ratio = random.choice(common_ratios)
         height = int(base_width / selected_ratio)
         options.set_argument(f'--window-size={base_width},{height}')
 
+        options.set_argument('--start-maximized')
+        options.set_argument('--ignore-certificate-errors')  # 关键参数
+        options.set_argument('--disable-web-security')  # 关键参数
+
+
         # 创建 ChromiumPage 实例
-        page = ChromiumPage(addr_or_opts=options)
+        page = ChromiumPage(options)
+        # 定义滚动函数
+        new_func_name = "YunXi"
+        Scroller.YunXi = new_func_name
+        page.add_init_js(f"Element.prototype.{new_func_name} = Element.prototype.scrollIntoViewIfNeeded;")
+
         
+
         try:
             # 访问目标 URL
             page.get(url)
@@ -171,7 +198,8 @@ def create_driver(post_data):
                     'data': post_data,
                     'last_time': datetime.now(),
                     'base_width': base_width,
-                    'height': height
+                    'height': height,
+                    'port': port,
                 }
                 return {"success": True, "code": 200, "message": "创建成功"}
             except:
