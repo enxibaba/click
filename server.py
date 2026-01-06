@@ -282,19 +282,19 @@ def handle_slider_drissionpage(page, base_width):
     page -- DrissionPage ChromiumPage 实例
     base_width -- 窗口基础宽度，用于计算贝塞尔曲线点数
     """
+    
     try:
-        # 先切换回主文档
-        page.get_frame('main')
-        
         # 等待并切换到外层 iframe (J_loginIframe)
         try:
             # 第一步：切换到 J_loginIframe
             outer_iframe = page.get_frame('#J_loginIframe', timeout=10)
+          
             if outer_iframe:
                 print("已切换到外层 iframe (J_loginIframe)")
                 
                 # 第二步：在 J_loginIframe 内部切换到 baxia-dialog-content
                 inner_iframe = outer_iframe.get_frame('#baxia-dialog-content', timeout=10)
+                
                 if inner_iframe:
                     print("已切换到内层 iframe (baxia-dialog-content)")
                     target_frame = inner_iframe
@@ -312,6 +312,7 @@ def handle_slider_drissionpage(page, base_width):
         # 等待滑块容器出现
         print("page:", page)
         container = target_frame.ele('#nocaptcha', timeout=10)
+        
         if not container:
             print("未找到滑块容器")
             return False
@@ -319,6 +320,7 @@ def handle_slider_drissionpage(page, base_width):
         
         # 等待并获取可拖动的滑块按钮元素
         slider_element = target_frame.ele('#nc_1_n1z', timeout=10)
+        
         if not slider_element:
             print("未找到滑块按钮")
             return False
@@ -329,6 +331,7 @@ def handle_slider_drissionpage(page, base_width):
         
         # 获取轨道宽度
         track_element = target_frame.ele('#nc_1_n1t')
+        
         if not track_element:
             print("未找到轨道元素")
             return False
@@ -339,7 +342,6 @@ def handle_slider_drissionpage(page, base_width):
         except:
             # 如果 rect 不可用，使用 JavaScript 获取
             trough_width = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1t').offsetWidth"))
-        print("trough_width:", trough_width)
         
         # 获取滑块按钮尺寸（兼容不同版本的 DrissionPage）
         try:
@@ -350,14 +352,13 @@ def handle_slider_drissionpage(page, base_width):
             # 如果 rect 不可用，使用 JavaScript 获取
             slider_width = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1z').offsetWidth"))
             slider_height = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1z').offsetHeight"))
-        print("slider_width:", slider_width)
-        print("slider_height:", slider_height)
         
         # 计算目标点
         slider_x = int(trough_width - slider_width)
         x2 = random.randint(slider_x, slider_x + 10) + x1
         y2 = random.randint(-10, 10) + y1
         
+        print(f"开始生成贝塞尔曲线轨迹-------------------------")
         # 生成贝塞尔曲线轨迹
         points = cubic_bezier_curve(
             x1, y1, x2, y2,
@@ -367,6 +368,7 @@ def handle_slider_drissionpage(page, base_width):
             y_cp2=random.randint(-10, 10),
             num_points=int(base_width * 0.25)
         )
+        
         differences = get_points_jian(points)
         
         print(f"开始拖动滑块，轨迹点数: {len(differences)}")
@@ -377,21 +379,27 @@ def handle_slider_drissionpage(page, base_width):
         # 1. 先随机移动到滑块附近区域（模拟用户鼠标移动）
         near_x = random.randint(1, slider_width + 50)
         near_y = random.randint(0, slider_height + 50)
-        ac.move(near_x, near_y, duration=random.uniform(0.2, 0.5))
-        time.sleep(random.uniform(0.1, 0.3))
+        move_duration = random.uniform(0.2, 0.5)
+        ac.move(near_x, near_y, duration=move_duration)
+        sleep_time = random.uniform(0.1, 0.3)
+        time.sleep(sleep_time)
+      
         
         # 2. 在滑块按钮范围内随机选择起始点
         offset_x = random.randint(int(slider_width * 0.2), int(slider_width * 0.8))
         offset_y = random.randint(int(slider_height * 0.2), int(slider_height * 0.8))
         
         # 3. 缓慢移动到滑块上的随机位置（模拟用户瞄准）
-        ac.move_to(slider_element, offset_x=offset_x, offset_y=offset_y, duration=random.uniform(0.1, 0.3))
-        time.sleep(random.uniform(0.1, 0.5))
+        move_duration2 = random.uniform(0.1, 0.3)
+        ac.move_to(slider_element, offset_x=offset_x, offset_y=offset_y, duration=move_duration2)
+        sleep_time2 = random.uniform(0.1, 0.5)
+        time.sleep(sleep_time2)
         
         # 4. 移动到起始点并按住滑块
         ac.move_to(slider_element, offset_x=x1, offset_y=y1).hold()
         
         # 5. 按照贝塞尔曲线轨迹移动
+        drag_start = time.time()
         for idx, (dx, dy) in enumerate(differences):
             ac.move(dx, dy, duration=0)
             time.sleep(random.uniform(0, 0.01))
@@ -403,7 +411,6 @@ def handle_slider_drissionpage(page, base_width):
         # 6. 释放鼠标
         ac.release()
         time.sleep(2)
-        
         print("滑块拖动完成")
         return True
         
