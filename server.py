@@ -130,10 +130,10 @@ def create_driver(post_data):
 
         options.set_local_port(port).set_user_data_path(f"{cookie_path}/{driver_name}")
 
-        # 添加扩展
-        if extension_paths:
-            for path in extension_paths:
-                options.add_extension(path)
+        # # 添加扩展
+        # if extension_paths:
+        #     for path in extension_paths:
+        #         options.add_extension(path)
         
         # 设置 User-Agent
         # options.set_user_agent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36')
