@@ -131,29 +131,9 @@ def create_driver(post_data):
         options.set_local_port(port).set_user_data_path(f"{cookie_path}/{driver_name}")
 
         # # 添加扩展
-        # if extension_paths:
-        #     for path in extension_paths:
-        #         options.add_extension(path)
-        
-        # 设置 User-Agent
-        # options.set_user_agent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36')
-        
-        # 添加启动参数
-        # options.set_argument('--disable-blink-features=AutomationControlled')
-        # options.set_argument("--disable-gpu")
-        # options.set_argument('--no-sandbox')
-        # options.set_argument('--ignore-certificate-errors')
-        # options.set_argument('--disable-web-security')
-        # options.set_argument('--disable-popup-blocking')
-        # options.set_argument("--disable-software-rasterize")
-        # options.set_argument('--lang=zh-CN')
-        
-        # 禁用自动化特征
-        # options.set_pref('excludeSwitches', ['enable-automation'])
-        # options.set_pref('useAutomationExtension', False)
-        
-        # 禁用通知
-        # options.set_pref("profile.default_content_setting_values.notifications", 2)
+        if extension_paths:
+            for path in extension_paths:
+                options.add_extension(path)
         
         # 设置窗口大小
         base_width = random.randint(1200, 1400)
@@ -175,88 +155,52 @@ def create_driver(post_data):
         page.add_init_js(f"Element.prototype.{new_func_name} = Element.prototype.scrollIntoViewIfNeeded;")
 
         try:
-            # 访问目标 URL
-            page.get(url)
+            # 访问目标 URL，带重试机制
+            page.get(url, retry=3, interval=2, timeout=30)
             
-            # 等待页面加载完成，添加重试机制
-            max_retries = 3
-            retry_count = 0
-            page_loaded = False
+            # 等待页面完全加载
+            try:
+                page.wait.doc_loaded(timeout=15)
+            except Exception as wait_error:
+                print(f"等待页面加载超时，继续尝试: {str(wait_error)}")
+                # 即使等待超时，也继续尝试后续操作
             
-            while retry_count < max_retries and not page_loaded:
+            # 设置 localStorage
+            info = {
+                "account": account, 
+                "type": option_type,
+                "login_id": login_id,
+                "auto_start": 1,
+            }
+            
+            # 尝试设置 localStorage，最多重试 3 次
+            for attempt in range(3):
                 try:
-                    # 等待页面加载
-                    time.sleep(2)  # 给页面一些加载时间
-                    
-                    # 尝试访问页面 URL 来验证浏览器是否正常
-                    current_url = page.url
-                    
-                    # 等待页面的 document.readyState 为 complete
-                    for _ in range(10):  # 最多等待 10 秒
-                        try:
-                            ready_state = page.run_js("return document.readyState")
-                            if ready_state == "complete":
-                                page_loaded = True
-                                break
-                        except:
-                            pass
+                    page.run_js(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
+                    break
+                except Exception as js_error:
+                    if attempt < 2:
+                        print(f"设置 localStorage 失败 (尝试 {attempt + 1}/3): {str(js_error)}")
                         time.sleep(1)
-                    
-                    if page_loaded:
-                        break
-                        
-                except Exception as e:
-                    print(f"页面加载检查失败 (尝试 {retry_count + 1}/{max_retries}): {str(e)}")
-                    retry_count += 1
-                    if retry_count < max_retries:
-                        time.sleep(2)  # 重试前等待
-            
-            if not page_loaded:
-                page.quit()
-                return {"success": False, "code": 200, "message": "页面加载超时，请检查网络连接或目标URL是否可访问"}
+                    else:
+                        print(f"设置 localStorage 最终失败，继续创建实例: {str(js_error)}")
 
-            # 设置 localStorage，添加重试机制
-            try:
-                info = {
-                    "account": account, 
-                    "type": option_type,
-                    "login_id": login_id,
-                    "auto_start": 1,
-                }
-                
-                # 尝试设置 localStorage，最多重试 3 次
-                for attempt in range(3):
-                    try:
-                        page.run_js(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
-                        break
-                    except Exception as js_error:
-                        if attempt < 2:
-                            print(f"设置 localStorage 失败 (尝试 {attempt + 1}/3): {str(js_error)}")
-                            time.sleep(1)
-                        else:
-                            print(f"设置 localStorage 最终失败: {str(js_error)}")
-                            # 不因为 localStorage 设置失败而中断，继续创建浏览器实例
-            except Exception as e:
-                print(f"localStorage 设置出错但继续: {str(e)}")
-
-            # 最终验证浏览器实例是否正常
-            try:
-                _ = page.url
-                driver_map[driver_name] = {
-                    'driver': page,
-                    'data': post_data,
-                    'last_time': datetime.now(),
-                    'base_width': base_width,
-                    'height': height,
-                    'port': port,
-                }
-                return {"success": True, "code": 200, "message": "创建成功"}
-            except:
-                page.quit()
-                return {"success": False, "code": 200, "message": "浏览器实例验证失败"}
+            # 保存浏览器实例
+            driver_map[driver_name] = {
+                'driver': page,
+                'data': post_data,
+                'last_time': datetime.now(),
+                'base_width': base_width,
+                'height': height,
+                'port': port,
+            }
+            return {"success": True, "code": 200, "message": "创建成功"}
                 
         except Exception as e:
-            page.quit()
+            try:
+                page.quit()
+            except:
+                pass
             return {"success": False, "code": 200, "message": f"浏览器启动失败: {str(e)}"}
 
     except Exception as e:
