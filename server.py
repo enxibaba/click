@@ -174,24 +174,73 @@ def create_driver(post_data):
         Scroller.YunXi = new_func_name
         page.add_init_js(f"Element.prototype.{new_func_name} = Element.prototype.scrollIntoViewIfNeeded;")
 
-        
-
         try:
             # 访问目标 URL
             page.get(url)
+            
+            # 等待页面加载完成，添加重试机制
+            max_retries = 3
+            retry_count = 0
+            page_loaded = False
+            
+            while retry_count < max_retries and not page_loaded:
+                try:
+                    # 等待页面加载
+                    time.sleep(2)  # 给页面一些加载时间
+                    
+                    # 尝试访问页面 URL 来验证浏览器是否正常
+                    current_url = page.url
+                    
+                    # 等待页面的 document.readyState 为 complete
+                    for _ in range(10):  # 最多等待 10 秒
+                        try:
+                            ready_state = page.run_js("return document.readyState")
+                            if ready_state == "complete":
+                                page_loaded = True
+                                break
+                        except:
+                            pass
+                        time.sleep(1)
+                    
+                    if page_loaded:
+                        break
+                        
+                except Exception as e:
+                    print(f"页面加载检查失败 (尝试 {retry_count + 1}/{max_retries}): {str(e)}")
+                    retry_count += 1
+                    if retry_count < max_retries:
+                        time.sleep(2)  # 重试前等待
+            
+            if not page_loaded:
+                page.quit()
+                return {"success": False, "code": 200, "message": "页面加载超时，请检查网络连接或目标URL是否可访问"}
 
-            # 设置 localStorage
-            info = {
-                "account": account, 
-                "type": option_type,
-                "login_id": login_id,
-                "auto_start": 1,
-            }
-            page.run_js(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
-
-            # 检查页面是否成功打开
+            # 设置 localStorage，添加重试机制
             try:
-                # 尝试访问页面 URL 来验证浏览器是否正常
+                info = {
+                    "account": account, 
+                    "type": option_type,
+                    "login_id": login_id,
+                    "auto_start": 1,
+                }
+                
+                # 尝试设置 localStorage，最多重试 3 次
+                for attempt in range(3):
+                    try:
+                        page.run_js(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
+                        break
+                    except Exception as js_error:
+                        if attempt < 2:
+                            print(f"设置 localStorage 失败 (尝试 {attempt + 1}/3): {str(js_error)}")
+                            time.sleep(1)
+                        else:
+                            print(f"设置 localStorage 最终失败: {str(js_error)}")
+                            # 不因为 localStorage 设置失败而中断，继续创建浏览器实例
+            except Exception as e:
+                print(f"localStorage 设置出错但继续: {str(e)}")
+
+            # 最终验证浏览器实例是否正常
+            try:
                 _ = page.url
                 driver_map[driver_name] = {
                     'driver': page,
@@ -204,10 +253,11 @@ def create_driver(post_data):
                 return {"success": True, "code": 200, "message": "创建成功"}
             except:
                 page.quit()
-                return {"success": False, "code": 200, "message": "页面打开失败"}
+                return {"success": False, "code": 200, "message": "浏览器实例验证失败"}
+                
         except Exception as e:
             page.quit()
-            return {"success": False, "code": 200, "message": str(e)}
+            return {"success": False, "code": 200, "message": f"浏览器启动失败: {str(e)}"}
 
     except Exception as e:
         return {"success": False, "code": 200, "message": str(e)}
