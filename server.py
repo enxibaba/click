@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 import numpy as np
 import time
 import random
+from utils.logger import logger  # 日志记录
 
 app = Flask(__name__)
 CORS(app)
@@ -278,81 +279,86 @@ def handle_slider_drissionpage(page, base_width):
     """
     
     try:
+        logger.info(f"handle_slider_drissionpage 开始执行，base_width={base_width}")
         # 等待并切换到外层 iframe (J_loginIframe)
         try:
             # 第一步：切换到 J_loginIframe
             outer_iframe = page.get_frame('#J_loginIframe', timeout=10)
           
             if outer_iframe:
-                print("已切换到外层 iframe (J_loginIframe)")
+                logger.info("已切换到外层 iframe (J_loginIframe)")
                 
                 # 第二步：在 J_loginIframe 内部切换到 baxia-dialog-content
                 inner_iframe = outer_iframe.get_frame('#baxia-dialog-content', timeout=10)
                 
                 if inner_iframe:
-                    print("已切换到内层 iframe (baxia-dialog-content)")
+                    logger.info("已切换到内层 iframe (baxia-dialog-content)")
                     target_frame = inner_iframe
                 else:
-                    print("未找到内层 iframe，使用外层 iframe")
+                    logger.warning("未找到内层 iframe，使用外层 iframe")
                     target_frame = outer_iframe
             else:
-                print("未找到外层 iframe")
+                logger.warning("未找到外层 iframe，使用 page 作为 target_frame")
                 target_frame = page
                 
         except Exception as iframe_error:
-            print(f"切换 iframe 失败: {iframe_error}")
+            logger.error(f"切换 iframe 失败: {iframe_error}")
             target_frame = page
         
         # 等待滑块容器出现
-        print("page:", page)
+        logger.info(f"page 对象: {page}")
         container = target_frame.ele('#nocaptcha', timeout=10)
         
         if not container:
-            print("未找到滑块容器")
+            logger.error("未找到滑块容器 #nocaptcha")
             return False
-        print("找到滑块容器")
+        logger.info("找到滑块容器 #nocaptcha")
         
         # 等待并获取可拖动的滑块按钮元素
         slider_element = target_frame.ele('#nc_1_n1z', timeout=10)
         
         if not slider_element:
-            print("未找到滑块按钮")
+            logger.error("未找到滑块按钮 #nc_1_n1z")
             return False
-        print("找到滑块按钮")
+        logger.info("找到滑块按钮 #nc_1_n1z")
         
         # 起始点的随机偏移
         x1, y1 = random.randint(0, 40), random.randint(0, 30)
+        logger.info(f"滑块起始点随机偏移 x1={x1}, y1={y1}")
         
         # 获取轨道宽度
         track_element = target_frame.ele('#nc_1_n1t')
         
         if not track_element:
-            print("未找到轨道元素")
+            logger.error("未找到轨道元素 #nc_1_n1t")
             return False
             
         # 获取轨道宽度（兼容不同版本的 DrissionPage）
         try:
             trough_width = int(track_element.rect.size[0])
-        except:
+        except Exception:
             # 如果 rect 不可用，使用 JavaScript 获取
-            trough_width = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1t').offsetWidth"))
+            trough_width = int(target_frame.run_js("return document.querySelector('#nc_1_n1t').offsetWidth"))
+        logger.info(f"轨道宽度 trough_width={trough_width}")
         
         # 获取滑块按钮尺寸（兼容不同版本的 DrissionPage）
         try:
             slider_rect = slider_element.rect
             slider_width = int(slider_rect.size[0])
             slider_height = int(slider_rect.size[1])
-        except:
+        except Exception:
             # 如果 rect 不可用，使用 JavaScript 获取
-            slider_width = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1z').offsetWidth"))
-            slider_height = int(target_frame.run_js(f"return document.querySelector('#nc_1_n1z').offsetHeight"))
+            slider_width = int(target_frame.run_js("return document.querySelector('#nc_1_n1z').offsetWidth"))
+            slider_height = int(target_frame.run_js("return document.querySelector('#nc_1_n1z').offsetHeight"))
+        logger.info(f"滑块尺寸 slider_width={slider_width}, slider_height={slider_height}")
         
         # 计算目标点
         slider_x = int(trough_width - slider_width)
         x2 = random.randint(slider_x, slider_x + 10) + x1
         y2 = random.randint(-10, 10) + y1
+        logger.info(f"目标点坐标 x2={x2}, y2={y2}, slider_x={slider_x}")
         
-        print(f"开始生成贝塞尔曲线轨迹-------------------------")
+        logger.info("开始生成贝塞尔曲线轨迹")
         # 生成贝塞尔曲线轨迹
         points = cubic_bezier_curve(
             x1, y1, x2, y2,
@@ -365,7 +371,7 @@ def handle_slider_drissionpage(page, base_width):
         
         differences = get_points_jian(points)
         
-        print(f"开始拖动滑块，轨迹点数: {len(differences)}")
+        logger.info(f"开始拖动滑块，轨迹点数: {len(differences)}")
         
         # 使用 DrissionPage Actions 原生方式
         ac = page.actions
@@ -374,6 +380,7 @@ def handle_slider_drissionpage(page, base_width):
         near_x = random.randint(1, slider_width + 50)
         near_y = random.randint(0, slider_height + 50)
         move_duration = random.uniform(0.2, 0.5)
+        logger.info(f"先移动到滑块附近: near_x={near_x}, near_y={near_y}, duration={move_duration}")
         ac.move(near_x, near_y, duration=move_duration)
         sleep_time = random.uniform(0.1, 0.3)
         time.sleep(sleep_time)
@@ -382,14 +389,17 @@ def handle_slider_drissionpage(page, base_width):
         # 2. 在滑块按钮范围内随机选择起始点
         offset_x = random.randint(int(slider_width * 0.2), int(slider_width * 0.8))
         offset_y = random.randint(int(slider_height * 0.2), int(slider_height * 0.8))
+        logger.info(f"滑块内部随机起始点 offset_x={offset_x}, offset_y={offset_y}")
         
         # 3. 缓慢移动到滑块上的随机位置（模拟用户瞄准）
         move_duration2 = random.uniform(0.1, 0.3)
+        logger.info(f"缓慢移动到滑块上的随机位置，duration={move_duration2}")
         ac.move_to(slider_element, offset_x=offset_x, offset_y=offset_y, duration=move_duration2)
         sleep_time2 = random.uniform(0.1, 0.5)
         time.sleep(sleep_time2)
         
         # 4. 移动到起始点并按住滑块
+        logger.info(f"移动到起始点并按住滑块 x1={x1}, y1={y1}")
         ac.move_to(slider_element, offset_x=x1, offset_y=y1).hold()
         
         # 5. 按照贝塞尔曲线轨迹移动
@@ -400,18 +410,19 @@ def handle_slider_drissionpage(page, base_width):
             
             # 每隔一段打印进度
             if idx % 50 == 0:
-                print(f"拖动进度: {idx}/{len(differences)}")
+                logger.info(f"拖动进度: {idx}/{len(differences)}")
+        
+        drag_duration = time.time() - drag_start
+        logger.info(f"拖动完成，总耗时 {drag_duration:.3f}s")
         
         # 6. 释放鼠标
         ac.release()
         time.sleep(2)
-        print("滑块拖动完成")
+        logger.info("滑块拖动完成，准备返回 True")
         return True
         
     except Exception as e:
-        print(f"处理滑块时出错: {e}")
-        import traceback
-        traceback.print_exc()
+        logger.exception(f"处理滑块时出错: {e}")
         return False
 
 # API路由
@@ -584,27 +595,39 @@ def handle_restart_all_drivers():
 def handle_simulate_slider():
     """模拟用户滑动滑块"""
     data = request.get_json()
+    logger.info(f"/simulate_slider 接收到请求数据: {data}")
     driver_name = data.get('name')
     
+    if not driver_name:
+        logger.error("simulate_slider 请求中缺少 name 字段")
+        return jsonify({"success": False, "message": "参数错误，缺少 name"})
+    
     if driver_name not in driver_map:
+        logger.warning(f"simulate_slider：driver 不存在，name={driver_name}")
         return jsonify({"success": False, "message": "浏览器未启动"})
         
     driver_data = driver_map[driver_name]
-    page = driver_data['driver']
+    page = driver_data.get('driver')
+    base_width = driver_data.get('base_width')
+    logger.info(f"simulate_slider：找到 driver，base_width={base_width}")
     
     if not is_browser_alive(page):
+        logger.warning(f"simulate_slider：浏览器已关闭，name={driver_name}，准备从 driver_map 中删除")
         del driver_map[driver_name]
         return jsonify({"success": False, "message": "浏览器已关闭"})
     
     try:
         # 处理滑块
-        success = handle_slider_drissionpage(page, driver_data['base_width'])
+        logger.info("simulate_slider：开始调用 handle_slider_drissionpage")
+        success = handle_slider_drissionpage(page, base_width)
+        logger.info(f"simulate_slider：handle_slider_drissionpage 返回结果 success={success}")
         if not success:
             return jsonify({"success": False, "message": "滑块滑动失败"})
         
         return jsonify({"success": True, "message": "滑块滑动成功"})
         
     except Exception as e:
+        logger.exception(f"simulate_slider：处理过程中发生异常: {e}")
         return jsonify({"success": False, "message": str(e)})
 
 
