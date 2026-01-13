@@ -144,7 +144,7 @@ def create_driver(post_data):
 
         options.set_argument('--start-maximized')
         options.set_argument('--ignore-certificate-errors')  # 关键参数
-        options.set_argument('--disable-web-security')  # 关键参数
+        # options.set_argument('--disable-web-security')  # 关键参数
 
 
         # 创建 ChromiumPage 实例
