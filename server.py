@@ -280,6 +280,8 @@ def handle_slider_drissionpage(page, base_width):
     
     try:
         logger.info(f"handle_slider_drissionpage 开始执行，base_width={base_width}")
+        logger.info(f"当前 page 指向的 URL: {page.url}")
+        
         # 等待并切换到外层 iframe (J_loginIframe)
         try:
             # 第一步：切换到 J_loginIframe
@@ -373,34 +375,62 @@ def handle_slider_drissionpage(page, base_width):
         
         logger.info(f"开始拖动滑块，轨迹点数: {len(differences)}")
         
+        # 【关键】获取滑块元素在屏幕上的绝对坐标
+        # 这样可以避免 iframe 内元素引用在页面重定向后失效的问题
+        try:
+            slider_location = slider_element.rect.location
+            slider_screen_x = int(slider_location[0])
+            slider_screen_y = int(slider_location[1])
+            logger.info(f"滑块在屏幕上的绝对坐标: x={slider_screen_x}, y={slider_screen_y}")
+        except Exception as loc_err:
+            logger.error(f"获取滑块屏幕坐标失败: {loc_err}")
+            # 尝试使用 JavaScript 获取
+            try:
+                rect_info = target_frame.run_js("""
+                    var el = document.querySelector('#nc_1_n1z');
+                    var rect = el.getBoundingClientRect();
+                    return {x: rect.left + window.screenX, y: rect.top + window.screenY, width: rect.width, height: rect.height};
+                """)
+                slider_screen_x = int(rect_info['x'])
+                slider_screen_y = int(rect_info['y'])
+                logger.info(f"通过 JS 获取滑块屏幕坐标: x={slider_screen_x}, y={slider_screen_y}")
+            except Exception as js_err:
+                logger.error(f"通过 JS 获取滑块坐标也失败: {js_err}")
+                return False
+        
         # 使用 DrissionPage Actions 原生方式
         ac = page.actions
+        logger.info(f"Actions owner page: {ac.owner}, 当前 page: {page}")
         
         # 1. 先随机移动到滑块附近区域（模拟用户鼠标移动）
-        near_x = random.randint(1, slider_width + 50)
-        near_y = random.randint(0, slider_height + 50)
+        near_x = slider_screen_x + random.randint(-50, slider_width + 50)
+        near_y = slider_screen_y + random.randint(-30, slider_height + 30)
         move_duration = random.uniform(0.2, 0.5)
-        logger.info(f"先移动到滑块附近: near_x={near_x}, near_y={near_y}, duration={move_duration}")
-        ac.move(near_x, near_y, duration=move_duration)
+        logger.info(f"先移动到滑块附近绝对坐标: near_x={near_x}, near_y={near_y}, duration={move_duration}")
+        ac.move_to((near_x, near_y), duration=move_duration)
         sleep_time = random.uniform(0.1, 0.3)
         time.sleep(sleep_time)
       
         
-        # 2. 在滑块按钮范围内随机选择起始点
+        # 2. 在滑块按钮范围内随机选择起始点（使用绝对坐标）
         offset_x = random.randint(int(slider_width * 0.2), int(slider_width * 0.8))
         offset_y = random.randint(int(slider_height * 0.2), int(slider_height * 0.8))
-        logger.info(f"滑块内部随机起始点 offset_x={offset_x}, offset_y={offset_y}")
+        target_x = slider_screen_x + offset_x
+        target_y = slider_screen_y + offset_y
+        logger.info(f"滑块内部随机起始点绝对坐标 target_x={target_x}, target_y={target_y}")
         
-        # 3. 缓慢移动到滑块上的随机位置（模拟用户瞄准）
+        # 3. 缓慢移动到滑块上的随机位置（模拟用户瞄准）- 使用绝对坐标
         move_duration2 = random.uniform(0.1, 0.3)
         logger.info(f"缓慢移动到滑块上的随机位置，duration={move_duration2}")
-        ac.move_to(slider_element, offset_x=offset_x, offset_y=offset_y, duration=move_duration2)
+        ac.move_to((target_x, target_y), duration=move_duration2)
         sleep_time2 = random.uniform(0.1, 0.5)
         time.sleep(sleep_time2)
         
-        # 4. 移动到起始点并按住滑块
-        logger.info(f"移动到起始点并按住滑块 x1={x1}, y1={y1}")
-        ac.move_to(slider_element, offset_x=x1, offset_y=y1).hold()
+        # 4. 移动到起始点并按住滑块（使用绝对坐标）
+        hold_x = slider_screen_x + x1
+        hold_y = slider_screen_y + y1
+        logger.info(f"移动到起始点并按住滑块，绝对坐标 hold_x={hold_x}, hold_y={hold_y}")
+        ac.move_to((hold_x, hold_y)).hold()
         
         # 5. 按照贝塞尔曲线轨迹移动
         drag_start = time.time()
@@ -617,6 +647,27 @@ def handle_simulate_slider():
         return jsonify({"success": False, "message": "浏览器已关闭"})
     
     try:
+        # 【诊断】检查 page 对象的状态
+        logger.info(f"simulate_slider：page 对象类型: {type(page)}")
+        logger.info(f"simulate_slider：page 当前 URL: {page.url}")
+        logger.info(f"simulate_slider：page tab_id: {getattr(page, 'tab_id', 'N/A')}")
+        
+        # 获取所有 tabs 信息
+        try:
+            tabs = page.get_tabs()
+            logger.info(f"simulate_slider：当前浏览器共有 {len(tabs)} 个 tab")
+            for i, tab in enumerate(tabs):
+                logger.info(f"  Tab[{i}]: url={tab.url}, tab_id={getattr(tab, 'tab_id', 'N/A')}")
+        except Exception as tabs_err:
+            logger.warning(f"simulate_slider：获取 tabs 列表失败: {tabs_err}")
+        
+        # 【重要】确保当前 page 对应的 tab 是活跃的
+        try:
+            page.set.activate()
+            logger.info("simulate_slider：已激活 page 对应的 tab")
+        except Exception as activate_err:
+            logger.warning(f"simulate_slider：激活 tab 失败: {activate_err}")
+        
         # 处理滑块
         logger.info("simulate_slider：开始调用 handle_slider_drissionpage")
         success = handle_slider_drissionpage(page, base_width)
