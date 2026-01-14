@@ -1,0 +1,41 @@
+2026-01-14 19:51:05,846 | INFO     | app:start_service:295 - 启动后端服务
+2026-01-14 19:51:13,141 | INFO     | app:start_driver:276 - 启动浏览器请求数据: {'account': '肖丹', 'type': 1, 'url': 'https://app.alihealth.cn/prescriptionplatform/verify', 'login_id': 'xd123', 'cookie_path': 'C:/cookies', 'extension_path': ['C:/Users/Administrator/Desktop/plugins/fingerprint-guard', 'C:/Users/Administrator/Desktop/plugins/Ali_Reviewer_Assistant']}
+2026-01-14 19:52:16,284 | INFO     | app:handle_simulate_slider:628 - /simulate_slider 接收到请求数据: {'name': '肖丹_1'}
+2026-01-14 19:52:16,284 | INFO     | app:handle_simulate_slider:642 - simulate_slider：找到 driver，base_width=1223
+2026-01-14 19:52:16,285 | INFO     | app:handle_simulate_slider:651 - simulate_slider：page 对象类型: <class 'DrissionPage._pages.chromium_page.ChromiumPage'>
+2026-01-14 19:52:16,286 | INFO     | app:handle_simulate_slider:652 - simulate_slider：page 当前 URL: https://alihealth.taobao.com/web-hospital/login?redirectURL=https%3A%2F%2Fapp.alihealth.cn%2Fprescriptionplatform%2Fverify&spm=a2osc.24394559.0.0&ttid=220000012@web_Win32_5.0.0__
+2026-01-14 19:52:16,286 | INFO     | app:handle_simulate_slider:653 - simulate_slider：page tab_id: 3849FC494CCE1DBF6BE9A575955E0123
+2026-01-14 19:52:16,538 | INFO     | app:handle_simulate_slider:658 - simulate_slider：当前浏览器共有 2 个 tab
+2026-01-14 19:52:16,539 | INFO     | app:handle_simulate_slider:660 -   Tab[0]: url=https://alihealth.taobao.com/web-hospital/login?redirectURL=https%3A%2F%2Fapp.alihealth.cn%2Fprescriptionplatform%2Fverify&spm=a2osc.24394559.0.0&ttid=220000012@web_Win32_5.0.0__, tab_id=3849FC494CCE1DBF6BE9A575955E0123
+2026-01-14 19:52:16,539 | INFO     | app:handle_simulate_slider:660 -   Tab[1]: url=devtools://devtools/bundled/worker_app.html?remoteBase=https://chrome-devtools-frontend.appspot.com/serve_file/@932ffddafa9ddc65da0b5b1693b3d3492a70893f/&browserConnection=true, tab_id=C8DDCF0DBD4928ADF8DCF3357ADCD77A
+2026-01-14 19:52:16,545 | INFO     | app:handle_simulate_slider:667 - simulate_slider：已激活 page 对应的 tab
+2026-01-14 19:52:16,545 | INFO     | app:handle_simulate_slider:672 - simulate_slider：开始调用 handle_slider_drissionpage
+2026-01-14 19:52:16,546 | INFO     | app:handle_slider_drissionpage:282 - handle_slider_drissionpage 开始执行，base_width=1223
+2026-01-14 19:52:16,546 | INFO     | app:handle_slider_drissionpage:283 - 当前 page 指向的 URL: https://alihealth.taobao.com/web-hospital/login?redirectURL=https%3A%2F%2Fapp.alihealth.cn%2Fprescriptionplatform%2Fverify&spm=a2osc.24394559.0.0&ttid=220000012@web_Win32_5.0.0__
+2026-01-14 19:52:16,671 | INFO     | app:handle_slider_drissionpage:291 - 已切换到外层 iframe (J_loginIframe)
+2026-01-14 19:52:16,703 | INFO     | app:handle_slider_drissionpage:297 - 已切换到内层 iframe (baxia-dialog-content)
+2026-01-14 19:52:16,704 | INFO     | app:handle_slider_drissionpage:311 - page 对象: <ChromiumPage browser_id=4ad194ad-eb30-467a-b629-067135073d3d tab_id=3849FC494CCE1DBF6BE9A575955E0123>
+2026-01-14 19:52:16,711 | INFO     | app:handle_slider_drissionpage:317 - 找到滑块容器 #nocaptcha
+2026-01-14 19:52:16,717 | INFO     | app:handle_slider_drissionpage:325 - 找到滑块按钮 #nc_1_n1z
+2026-01-14 19:52:16,717 | INFO     | app:handle_slider_drissionpage:329 - 滑块起始点随机偏移 x1=28, y1=2
+2026-01-14 19:52:16,720 | INFO     | app:handle_slider_drissionpage:344 - 轨道宽度 trough_width=300
+2026-01-14 19:52:16,722 | INFO     | app:handle_slider_drissionpage:355 - 滑块尺寸 slider_width=42, slider_height=34
+2026-01-14 19:52:16,722 | INFO     | app:handle_slider_drissionpage:361 - 目标点坐标 x2=294, y2=4, slider_x=258
+2026-01-14 19:52:16,722 | INFO     | app:handle_slider_drissionpage:363 - 开始生成贝塞尔曲线轨迹
+2026-01-14 19:52:16,731 | INFO     | app:handle_slider_drissionpage:376 - 开始拖动滑块，轨迹点数: 304
+2026-01-14 19:52:16,732 | INFO     | app:handle_slider_drissionpage:384 - 滑块在屏幕上的绝对坐标: x=765, y=350
+2026-01-14 19:52:16,732 | INFO     | app:handle_slider_drissionpage:403 - Actions owner page: <ChromiumPage browser_id=4ad194ad-eb30-467a-b629-067135073d3d tab_id=3849FC494CCE1DBF6BE9A575955E0123>, 当前 page: <ChromiumPage browser_id=4ad194ad-eb30-467a-b629-067135073d3d tab_id=3849FC494CCE1DBF6BE9A575955E0123>
+2026-01-14 19:52:16,732 | INFO     | app:handle_slider_drissionpage:409 - 先移动到滑块附近绝对坐标: near_x=772, near_y=344, duration=0.2533337624996937
+2026-01-14 19:52:17,218 | INFO     | app:handle_slider_drissionpage:420 - 滑块内部随机起始点绝对坐标 target_x=797, target_y=370
+2026-01-14 19:52:17,218 | INFO     | app:handle_slider_drissionpage:424 - 缓慢移动到滑块上的随机位置，duration=0.10376810988242731
+2026-01-14 19:52:17,884 | INFO     | app:handle_slider_drissionpage:432 - 移动到起始点并按住滑块，绝对坐标 hold_x=793, hold_y=352
+2026-01-14 19:52:18,928 | INFO     | app:handle_slider_drissionpage:443 - 拖动进度: 0/304
+2026-01-14 19:52:20,893 | INFO     | app:handle_slider_drissionpage:443 - 拖动进度: 50/304
+2026-01-14 19:52:22,871 | INFO     | app:handle_slider_drissionpage:443 - 拖动进度: 100/304
+2026-01-14 19:52:24,750 | INFO     | app:handle_slider_drissionpage:443 - 拖动进度: 150/304
+2026-01-14 19:52:26,495 | INFO     | app:handle_slider_drissionpage:443 - 拖动进度: 200/304
+2026-01-14 19:52:28,380 | INFO     | app:handle_slider_drissionpage:443 - 拖动进度: 250/304
+2026-01-14 19:52:30,997 | INFO     | app:handle_slider_drissionpage:443 - 拖动进度: 300/304
+2026-01-14 19:52:31,082 | INFO     | app:handle_slider_drissionpage:446 - 拖动完成，总耗时 12.187s
+2026-01-14 19:52:33,091 | INFO     | app:handle_slider_drissionpage:451 - 滑块拖动完成，准备返回 True
+2026-01-14 19:52:33,091 | INFO     | app:handle_simulate_slider:674 - simulate_slider：handle_slider_drissionpage 返回结果 success=True
