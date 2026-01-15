@@ -163,7 +163,7 @@ def create_driver(post_data):
             try:
                 page.wait.doc_loaded(timeout=15)
             except Exception as wait_error:
-                print(f"等待页面加载超时，继续尝试: {str(wait_error)}")
+                logger.info(f"等待页面加载超时，继续尝试: {str(wait_error)}")
                 # 即使等待超时，也继续尝试后续操作
             
             # 设置 localStorage
@@ -181,10 +181,10 @@ def create_driver(post_data):
                     break
                 except Exception as js_error:
                     if attempt < 2:
-                        print(f"设置 localStorage 失败 (尝试 {attempt + 1}/3): {str(js_error)}")
+                        logger.info(f"设置 localStorage 失败 (尝试 {attempt + 1}/3): {str(js_error)}")
                         time.sleep(1)
                     else:
-                        print(f"设置 localStorage 最终失败，继续创建实例: {str(js_error)}")
+                        logger.info(f"设置 localStorage 最终失败，继续创建实例: {str(js_error)}")
 
             # 保存浏览器实例
             driver_map[driver_name] = {
@@ -360,7 +360,6 @@ def handle_slider_drissionpage(page, base_width):
         y2 = random.randint(-10, 10) + y1
         logger.info(f"目标点坐标 x2={x2}, y2={y2}, slider_x={slider_x}")
         
-        logger.info("开始生成贝塞尔曲线轨迹")
         # 生成贝塞尔曲线轨迹
         points = cubic_bezier_curve(
             x1, y1, x2, y2,
@@ -372,8 +371,6 @@ def handle_slider_drissionpage(page, base_width):
         )
         
         differences = get_points_jian(points)
-        
-        logger.info(f"开始拖动滑块，轨迹点数: {len(differences)}")
         
         # 【关键】获取滑块元素在屏幕上的绝对坐标
         # 这样可以避免 iframe 内元素引用在页面重定向后失效的问题
