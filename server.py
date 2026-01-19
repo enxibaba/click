@@ -144,7 +144,7 @@ def create_driver(post_data):
         options.set_argument(f'--window-size={base_width},{height}')
 
         options.set_argument('--start-maximized')
-        options.set_argument('--ignore-certificate-errors')  # 关键参数
+        # options.set_argument('--ignore-certificate-errors')  # 关键参数
         # options.set_argument('--disable-web-security')  # 关键参数
 
 
@@ -310,6 +310,12 @@ def handle_slider_drissionpage(page, base_width):
         # 等待滑块容器出现
         logger.info(f"page 对象: {page}")
         container = target_frame.ele('#nocaptcha', timeout=10)
+
+        # 点击下 nocaptcha 容器，确保滑块加载
+        if container:
+            container.click()
+            logger.info("点击了滑块容器 #nocaptcha 以确保加载")
+            time.sleep(2)  # 等待滑块加载
         
         if not container:
             logger.error("未找到滑块容器 #nocaptcha")
