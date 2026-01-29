@@ -12,12 +12,23 @@ import time
 import random
 from utils.logger import logger  # 日志记录
 
+# ==================== 配置常量 ====================
+PORT_START = 9999
+PORT_MAX = 65535
+BROWSER_WIDTH_RANGE = (1200, 1400)
+COMMON_ASPECT_RATIOS = [16 / 9, 16 / 10, 4 / 3]
+PAGE_LOAD_RETRY = 3
+PAGE_LOAD_INTERVAL = 2
+PAGE_LOAD_TIMEOUT = 30
+DOC_LOADED_TIMEOUT = 15
+API_BASE_URL = "http://127.0.0.1:9911"
+
 app = Flask(__name__)
 CORS(app)
 
 # 全局变量
 driver_map = {}  # 存储浏览器驱动实例
-_port_counter = 9999  # 起始端口号，用于为每个实例分配不同端口
+_port_counter = PORT_START  # 起始端口号，用于为每个实例分配不同端口
 _port_lock = threading.Lock()  # 端口分配锁
 
 def get_available_port():
@@ -26,9 +37,9 @@ def get_available_port():
     with _port_lock:
         port = _port_counter
         _port_counter += 1
-        # 如果端口超过 65535，重置到起始端口
-        if _port_counter > 65535:
-            _port_counter = 9999
+        # 如果端口超过最大值，重置到起始端口
+        if _port_counter > PORT_MAX:
+            _port_counter = PORT_START
         return port
 
 # 定义查找元素的方式映射
@@ -137,9 +148,8 @@ def create_driver(post_data):
                 options.add_extension(path)
         
         # 设置窗口大小
-        base_width = random.randint(1200, 1400)
-        common_ratios = [16 / 9, 16 / 10, 4 / 3]
-        selected_ratio = random.choice(common_ratios)
+        base_width = random.randint(*BROWSER_WIDTH_RANGE)
+        selected_ratio = random.choice(COMMON_ASPECT_RATIOS)
         height = int(base_width / selected_ratio)
         options.set_argument(f'--window-size={base_width},{height}')
 
@@ -157,11 +167,11 @@ def create_driver(post_data):
 
         try:
             # 访问目标 URL，带重试机制
-            page.get(url, retry=3, interval=2, timeout=30)
+            page.get(url, retry=PAGE_LOAD_RETRY, interval=PAGE_LOAD_INTERVAL, timeout=PAGE_LOAD_TIMEOUT)
             
             # 等待页面完全加载
             try:
-                page.wait.doc_loaded(timeout=15)
+                page.wait.doc_loaded(timeout=DOC_LOADED_TIMEOUT)
             except Exception as wait_error:
                 logger.info(f"等待页面加载超时，继续尝试: {str(wait_error)}")
                 # 即使等待超时，也继续尝试后续操作

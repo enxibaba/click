@@ -15,6 +15,7 @@ from utils.logger import logger
 # 添加配置 // 10.19.210.93:9926  // asst.jhjk.com.cn
 CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"  # 替换为实际的接口地址
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
+API_BASE_URL = "http://127.0.0.1:9911"
 
 ChannelIdToType = {
     "48": 1,
@@ -272,9 +273,9 @@ class Application(tk.Frame):
     def request_server(self, path, data):
         """与后端服务通信"""
         try:
-            # 始终使用 127.0.0.1，因为服务器运行在本地
+            # 始终使用本地服务器地址
             response = requests.post(
-                f'http://127.0.0.1:9911/{path}',
+                f'{API_BASE_URL}/{path}',
                 json=data,
                 headers={'Content-Type': 'application/json'}
             )
