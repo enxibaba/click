@@ -82,7 +82,7 @@ def click_element(page, find_type, find_value):
             return True
         return False
     except Exception as e:
-        print(f"点击失败: {str(e)}")
+        logger.error(f"点击失败: {str(e)}")
         return False
 
 def close_driver(name):
@@ -93,7 +93,7 @@ def close_driver(name):
         del driver_map[name]
         return True
     except Exception as e:
-        print(f"关闭浏览器失败: {str(e)}")
+        logger.error(f"关闭浏览器失败: {str(e)}")
         return False
 
 def close_all_drivers():
@@ -103,7 +103,7 @@ def close_all_drivers():
             close_driver(key)
         return True
     except Exception as e:
-        print(f"关闭所有浏览器失败: {str(e)}")
+        logger.error(f"关闭所有浏览器失败: {str(e)}")
         return False
 
 def create_driver(post_data):
@@ -222,7 +222,7 @@ def cubic_bezier_curve(x1, y1, x2, y2, x_cp1=1, y_cp1=2, x_cp2=2, y_cp2=-1, num_
     :return: 曲线上的点列表
     :example:
     points = cubic_bezier_curve(0, 0, 1, 1, 1, 2, 2, -1, 20)
-    print(points)
+    logger.debug(f"贝塞尔曲线点: {points}")
     """
     # 生成一个从0到1的数列，用于计算贝塞尔曲线上的点
     t = np.linspace(0, 1, num_points)
@@ -251,7 +251,7 @@ def get_points_jian(points):
     :example:
     points = [(0, 0), (1, 1), (2, 2), (3, 3)]
     differences = get_points_jian(points)
-    print(differences)
+    logger.debug(f"轨迹差值: {differences}")
     # 输出: [(1, 1), (1, 1), (1, 1)]
     # 因为(0, 0)到(1, 1)的差值是(1, 1)，(1, 1)到(2, 2)的差值是(1, 1)，(2, 2)到(3, 3)的差值是(1, 1)
     """
