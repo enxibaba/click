@@ -267,7 +267,7 @@ def cubic_bezier_curve(x1, y1, x2, y2, x_cp1=1, y_cp1=2, x_cp2=2, y_cp2=-1, num_
     # 返回曲线上所有计算得到的点
     return points
 
-def get_points_jian(points):
+def generate_bezier_track(points):
     """
     获取曲线上的点之间的差值
 
@@ -275,7 +275,7 @@ def get_points_jian(points):
     :return: 差值列表
     :example:
     points = [(0, 0), (1, 1), (2, 2), (3, 3)]
-    differences = get_points_jian(points)
+    differences = generate_bezier_track(points)
     logger.debug(f"轨迹差值: {differences}")
     # 输出: [(1, 1), (1, 1), (1, 1)]
     # 因为(0, 0)到(1, 1)的差值是(1, 1)，(1, 1)到(2, 2)的差值是(1, 1)，(2, 2)到(3, 3)的差值是(1, 1)
@@ -401,7 +401,7 @@ def handle_slider_drissionpage(page, base_width):
             num_points=int(base_width * 0.25)
         )
         
-        differences = get_points_jian(points)
+        differences = generate_bezier_track(points)
         
         # 【关键】获取滑块元素在屏幕上的绝对坐标
         # 这样可以避免 iframe 内元素引用在页面重定向后失效的问题

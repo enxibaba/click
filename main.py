@@ -17,7 +17,7 @@ CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoComm
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
 API_BASE_URL = "http://127.0.0.1:9911"
 
-ChannelIdToType = {
+CHANNEL_ID_TO_TYPE = {
     "48": 1,
     "76": 1,
     "50": 3,
@@ -25,7 +25,7 @@ ChannelIdToType = {
     "53": 5
 }
 
-TypeToPath = {
+TYPE_TO_PATH = {
     1: '/prescriptionplatform/verify',
     5: '/chat-merchant/index.html'
 }
@@ -419,7 +419,7 @@ class Application(tk.Frame):
                     online_accounts = set()
                     for channel in result.get('data', []):
                         businessChannelId = channel.get('businessChannelId')
-                        channel_type = ChannelIdToType.get(f"{businessChannelId}", None)
+                        channel_type = CHANNEL_ID_TO_TYPE.get(f"{businessChannelId}", None)
                         # 检查该渠道是否需要自动处理
                         if channel_type and any(opt['businessChannelId'] == f"{businessChannelId}" and opt.get('auto', True) for opt in OPTION_TYPES):
                             accounts = channel.get('userShiftInfoList', [])
@@ -493,7 +493,7 @@ class Application(tk.Frame):
     def process_offline(self, account, channel_type):
         """处理账号下线"""
         try:
-            path = TypeToPath[channel_type]
+            path = TYPE_TO_PATH[channel_type]
             
             # 执行下线脚本
             script_data = {
