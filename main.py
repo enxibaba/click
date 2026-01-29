@@ -6,9 +6,10 @@ import requests
 from threading import Thread
 from queue import Queue
 from server import ServerThread
-import threading  # 添加到文件开头
+import threading
 import json
-from utils.logger import logger  # 从 utils 包导入 logger
+import os
+from utils.logger import logger
 
 
 # 添加配置 // 10.19.210.93:9926  // asst.jhjk.com.cn
@@ -116,21 +117,61 @@ class Application(tk.Frame):
         # self.test_btn["command"] = self.test_action
         # self.test_btn.grid(row=4, column=2, pady=16, sticky='W')
 
+    def migrate_pickle_to_json(self):
+        """将 pickle 配置文件迁移到 JSON 格式（向后兼容旧版本）"""
+        # 迁移插件路径
+        if not os.path.exists('ext_path.json') and os.path.exists('ext_path.pkl'):
+            try:
+                with open('ext_path.pkl', 'rb') as f:
+                    ext_path = pickle.load(f)
+                with open('ext_path.json', 'w', encoding='utf-8') as f:
+                    json.dump({'path': ext_path}, f, ensure_ascii=False, indent=2)
+                logger.info("已将 ext_path.pkl 迁移到 ext_path.json")
+            except Exception as e:
+                logger.error(f"迁移插件路径配置失败: {str(e)}")
+
+        # 迁移 Cookie 路径
+        if not os.path.exists('cookie_path.json') and os.path.exists('cookie_path.pkl'):
+            try:
+                with open('cookie_path.pkl', 'rb') as f:
+                    cookie_path = pickle.load(f)
+                with open('cookie_path.json', 'w', encoding='utf-8') as f:
+                    json.dump({'path': cookie_path}, f, ensure_ascii=False, indent=2)
+                logger.info("已将 cookie_path.pkl 迁移到 cookie_path.json")
+            except Exception as e:
+                logger.error(f"迁移 Cookie 路径配置失败: {str(e)}")
+
     def read_config_info(self):
         """读取保存的配置信息"""
-        # 读取插件路径
+        self.migrate_pickle_to_json()
+
         try:
-            with open('ext_path.pkl', 'rb') as f:
-                self.ext_path_entry = pickle.load(f)
+            with open('ext_path.json', 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                self.ext_path_entry = data.get('path')
         except FileNotFoundError:
-            pass
-        
-        # 读取cookie路径
+            # 向后兼容：读取旧版 pickle
+            try:
+                with open('ext_path.pkl', 'rb') as f:
+                    self.ext_path_entry = pickle.load(f)
+            except FileNotFoundError:
+                pass
+        except json.JSONDecodeError as e:
+            logger.error(f"读取插件路径 JSON 失败: {str(e)}")
+
         try:
-            with open('cookie_path.pkl', 'rb') as f:
-                self.cookie_path_entry = pickle.load(f)
+            with open('cookie_path.json', 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                self.cookie_path_entry = data.get('path')
         except FileNotFoundError:
-            pass
+            # 向后兼容：读取旧版 pickle
+            try:
+                with open('cookie_path.pkl', 'rb') as f:
+                    self.cookie_path_entry = pickle.load(f)
+            except FileNotFoundError:
+                pass
+        except json.JSONDecodeError as e:
+            logger.error(f"读取 Cookie 路径 JSON 失败: {str(e)}")
 
         """读取阿里选项账号"""
         global OPTION_TYPES
@@ -182,8 +223,12 @@ class Application(tk.Frame):
         if folder_path:
             self.ext_path_entry = folder_path
             self.ext_browser_button["text"] = folder_path
-            with open('ext_path.pkl', 'wb') as f:
-                pickle.dump(folder_path, f)
+            try:
+                with open('ext_path.json', 'w', encoding='utf-8') as f:
+                    json.dump({'path': folder_path}, f, ensure_ascii=False, indent=2)
+                logger.info(f"插件路径已保存: {folder_path}")
+            except Exception as e:
+                logger.error(f"保存插件路径失败: {str(e)}")
 
     def cookie_path_file(self):
         """选择Cookie目录"""
@@ -191,8 +236,12 @@ class Application(tk.Frame):
         if folder_path:
             self.cookie_path_entry = folder_path
             self.cookie_path_button["text"] = folder_path
-            with open('cookie_path.pkl', 'wb') as f:
-                pickle.dump(folder_path, f)
+            try:
+                with open('cookie_path.json', 'w', encoding='utf-8') as f:
+                    json.dump({'path': folder_path}, f, ensure_ascii=False, indent=2)
+                logger.info(f"Cookie 路径已保存: {folder_path}")
+            except Exception as e:
+                logger.error(f"保存 Cookie 路径失败: {str(e)}")
 
     def select_option(self, event):
         """选项改变时的回调"""
