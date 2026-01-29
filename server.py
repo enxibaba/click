@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 import numpy as np
 import time
 import random
+from typing import Dict, Any, Optional, List, Tuple
 from utils.logger import logger  # 日志记录
 
 # ==================== 配置常量 ====================
@@ -31,7 +32,7 @@ driver_map = {}  # 存储浏览器驱动实例
 _port_counter = PORT_START  # 起始端口号，用于为每个实例分配不同端口
 _port_lock = threading.Lock()  # 端口分配锁
 
-def get_available_port():
+def get_available_port() -> int:
     """获取一个可用的端口号"""
     global _port_counter
     with _port_lock:
@@ -54,8 +55,15 @@ FIND_TYPES = {
     "partial_link_text": "text:"
 }
 
-def is_browser_alive(page):
-    """检查浏览器是否存活"""
+def is_browser_alive(page: Any) -> bool:
+    """检查浏览器是否存活
+
+    Args:
+        page: DrissionPage 页面对象
+
+    Returns:
+        bool: 浏览器是否存活
+    """
     try:
         # DrissionPage 4.x 检查页面是否存活的方式
         # 尝试访问页面属性，如果失败说明已关闭
@@ -111,8 +119,15 @@ def click_element(page, find_type: str, find_value: str) -> bool:
         logger.error(f"点击失败: {str(e)}")
         return False
 
-def close_driver(name):
-    """关闭指定的浏览器实例"""
+def close_driver(name: str) -> bool:
+    """关闭指定的浏览器实例
+
+    Args:
+        name: 浏览器实例名称
+
+    Returns:
+        bool: 是否关闭成功
+    """
     try:
         page = driver_map[name]['driver']
         page.quit()
@@ -122,8 +137,12 @@ def close_driver(name):
         logger.error(f"关闭浏览器失败: {str(e)}")
         return False
 
-def close_all_drivers():
-    """关闭所有浏览器实例"""
+def close_all_drivers() -> bool:
+    """关闭所有浏览器实例
+
+    Returns:
+        bool: 是否关闭成功
+    """
     try:
         for key in list(driver_map.keys()):
             close_driver(key)
@@ -132,8 +151,16 @@ def close_all_drivers():
         logger.error(f"关闭所有浏览器失败: {str(e)}")
         return False
 
-def create_driver(post_data):
-    """创建新的浏览器实例"""
+
+def create_driver(post_data: Dict[str, Any]) -> Dict[str, Any]:
+    """创建新的浏览器实例
+
+    Args:
+        post_data: 浏览器创建参数
+
+    Returns:
+        Dict[str, Any]: 创建结果
+    """
     account = post_data.get('account')
     url = post_data.get('url')
     option_type = post_data.get('type')

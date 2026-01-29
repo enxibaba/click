@@ -9,6 +9,7 @@ from server import ServerThread
 import threading
 import json
 import os
+from typing import Dict, Any, Optional
 from utils.logger import logger
 
 
@@ -270,8 +271,16 @@ class Application(tk.Frame):
             return False
         return True
 
-    def request_server(self, path, data):
-        """与后端服务通信"""
+    def request_server(self, path: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """与后端服务通信
+
+        Args:
+            path: API 路径
+            data: 请求数据
+
+        Returns:
+            Optional[Dict[str, Any]]: 响应数据，失败返回 None
+        """
         try:
             # 始终使用本地服务器地址
             response = requests.post(
@@ -283,7 +292,7 @@ class Application(tk.Frame):
         except Exception as e:
             return {"success": False, "message": str(e)}
 
-    def start_driver(self):
+    def start_driver(self) -> None:
         """启动浏览器"""
         if not self.server or not self.server.is_alive():
             messagebox.showinfo("提示", "请先启动服务")
