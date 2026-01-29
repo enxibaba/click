@@ -64,33 +64,48 @@ def is_browser_alive(page):
     except Exception:
         return False
 
-def click_element(page, find_type, find_value):
-    """执行点击操作"""
+def click_element(page, find_type: str, find_value: str) -> bool:
+    """
+    点击页面元素
+
+    Args:
+        page: DrissionPage 页面对象
+        find_type: 查找类型 (id, class, xpath, css, text, tag)
+        find_value: 查找值
+
+    Returns:
+        bool: 点击是否成功
+    """
     try:
+        if find_type not in FIND_TYPES:
+            logger.error(f"不支持的查找类型: {find_type}")
+            return False
+
         # 根据查找类型构造选择器
         if find_type == "id":
             selector = f"#{find_value}"
         elif find_type == "class":
             selector = f".{find_value}"
-        elif find_type == "css":
-            selector = find_value
         elif find_type == "xpath":
             selector = f"xpath:{find_value}"
-        elif find_type == "name":
-            selector = f"@name={find_value}"
-        elif find_type == "tag_name":
+        elif find_type == "css":
+            selector = find_value
+        elif find_type == "text":
+            selector = f"text:{find_value}"
+        elif find_type == "tag":
             selector = f"tag:{find_value}"
-        elif find_type == "link_text":
-            selector = f"text:{find_value}"
-        elif find_type == "partial_link_text":
-            selector = f"text:{find_value}"
         else:
             selector = find_value
-            
+
         element = page.ele(selector)
         if element:
             element.click()
             return True
+        else:
+            logger.warning(f"未找到元素: {selector}")
+            return False
+    except Exception as e:
+        logger.error(f"点击失败: {str(e)}")
         return False
     except Exception as e:
         logger.error(f"点击失败: {str(e)}")
