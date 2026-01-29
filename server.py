@@ -179,12 +179,11 @@ def create_driver(post_data):
                 try:
                     page.run_js(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
                     break
-                except Exception as js_error:
+                except Exception:
                     if attempt < 2:
-                        logger.info(f"设置 localStorage 失败 (尝试 {attempt + 1}/3): {str(js_error)}")
                         time.sleep(1)
                     else:
-                        logger.info(f"设置 localStorage 最终失败，继续创建实例: {str(js_error)}")
+                        logger.debug("设置 localStorage 最终失败，继续创建实例")
 
             # 保存浏览器实例
             driver_map[driver_name] = {

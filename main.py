@@ -322,7 +322,13 @@ class Application(tk.Frame):
             ] if self.option["extension_path"] else None
         }
 
-        logger.info(f"启动浏览器请求数据: {post_data}")
+        # 脱敏日志输出，不记录敏感信息
+        safe_log_data = {
+            "type": post_data.get("type"),
+            "account": post_data.get("account"),
+            "url": post_data.get("url"),
+        }
+        logger.info(f"启动浏览器请求数据: {safe_log_data}")
 
         # 在新线程中启动浏览器
         Thread(target=self._create_driver_thread, args=(post_data,), daemon=True).start()
