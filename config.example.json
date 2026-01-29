@@ -1,0 +1,64 @@
+{
+    "options": [
+        {
+            "type": 1,
+            "businessChannelId": "48",
+            "name": "阿里院内审方",
+            "url": "https://example.com/login",
+            "account": ["example_account"],
+            "options": [
+                {
+                    "loginId": "example_login_id",
+                    "personName": "example_name"
+                }
+            ],
+            "auto": true,
+            "extension_path": ["fingerprint-guard"]
+        },
+        {
+            "type": 2,
+            "name": "京东天猫PDD审方",
+            "businessChannelId": "76",
+            "url": "https://example.com/login",
+            "account": ["example_account"],
+            "auto": false,
+            "extension_path": []
+        },
+        {
+            "type": 3,
+            "name": "美团审方",
+            "businessChannelId": "50",
+            "url": "https://example.com/login",
+            "account": ["example_account"],
+            "auto": false,
+            "extension_path": []
+        },
+        {
+            "type": 5,
+            "name": "PDD开方",
+            "businessChannelId": "53",
+            "url": "https://example.com/login",
+            "account": ["example_account"],
+            "auto": false,
+            "extension_path": []
+        },
+        {
+            "type": 6,
+            "name": "阿里中医开方",
+            "businessChannelId": "24",
+            "url": "https://example.com/login",
+            "account": ["example_account"],
+            "auto": false,
+            "extension_path": []
+        },
+        {
+            "type": 7,
+            "name": "抖音审方",
+            "businessChannelId": "80",
+            "url": "https://example.com/login",
+            "account": ["example_account"],
+            "auto": false,
+            "extension_path": []
+        }
+    ]
+}

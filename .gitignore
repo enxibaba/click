@@ -10,3 +10,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
+
+# 敏感配置文件
+config.json
+*.pickle
+ext_path.json
+cookie_path.json
