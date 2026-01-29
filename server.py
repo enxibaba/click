@@ -466,10 +466,17 @@ def handle_create_driver():
 
 @app.route('/close_driver', methods=['POST'])
 def handle_close_driver():
-    name = request.get_json().get('name')
+    data = request.get_json()
+    if not data:
+        return jsonify({"success": False, "code": 200, "message": "请求体不能为空"})
+
+    name = data.get('name')
+    if not name or not isinstance(name, str):
+        return jsonify({"success": False, "code": 200, "message": "name 参数无效"})
+
     if name not in driver_map:
         return jsonify({"success": False, "code": 200, "message": f"{name}不存在"})
-    
+
     success = close_driver(name)
     return jsonify({
         "success": success,
@@ -504,35 +511,59 @@ def handle_click():
 
 @app.route('/check_online', methods=['POST'])
 def handle_check_online():
-     data = request.get_json()
-     result = []
-    
-     for item in data:
-        new_accounts = [{**account, 'status': randint(0, 1)} for account in item['accounts']]
+    data = request.get_json()
+    if not data:
+        return jsonify({"success": False, "message": "请求体不能为空"})
+
+    if not isinstance(data, list):
+        return jsonify({"success": False, "message": "请求数据必须是列表格式"})
+
+    result = []
+
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        new_accounts = [{**account, 'status': randint(0, 1)} for account in item.get('accounts', [])]
         result.append({
-            'type': item['type'],
+            'type': item.get('type'),
             'accounts': new_accounts
         })
 
-     return jsonify({"success": True, "message": "服务正常", "data": result})
+    return jsonify({"success": True, "message": "服务正常", "data": result})
 
 @app.route('/execute_script', methods=['POST'])
 def handle_execute_script():
     """执行JavaScript脚本，可以指定path来选择特定标签页"""
     data = request.get_json()
-    driver_name = f"{data.get('account')}_{data.get('type')}"
+    if not data:
+        return jsonify({"success": False, "message": "请求体不能为空"})
+
+    account = data.get('account')
+    driver_type = data.get('type')
     script = data.get('script')
     target_path = data.get('path')
-    
-    if not script:
-        return jsonify({"success": False, "message": "脚本不能为空"})
-        
+
+    if not account or not isinstance(account, str):
+        return jsonify({"success": False, "message": "account 参数无效"})
+    if not driver_type or not isinstance(driver_type, (str, int)):
+        return jsonify({"success": False, "message": "type 参数无效"})
+    if not script or not isinstance(script, str):
+        return jsonify({"success": False, "message": "script 参数无效"})
+
+    # 脚本安全检查：禁止危险操作
+    dangerous_patterns = ['eval(', 'Function(', 'document.cookie', 'localStorage.clear']
+    for pattern in dangerous_patterns:
+        if pattern in script:
+            return jsonify({"success": False, "message": f"脚本包含不允许的操作: {pattern}"})
+
+    driver_name = f"{account}_{driver_type}"
+
     if driver_name not in driver_map:
         return jsonify({"success": False, "message": "浏览器未启动"})
-        
+
     driver_data = driver_map[driver_name]
     page = driver_data['driver']
-    
+
     if not is_browser_alive(page):
         del driver_map[driver_name]
         return jsonify({"success": False, "message": "浏览器已关闭"})
