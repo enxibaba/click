@@ -198,10 +198,11 @@ def create_driver(post_data):
             return {"success": True, "code": 200, "message": "创建成功"}
                 
         except Exception as e:
+            logger.error(f"浏览器启动失败: {str(e)}")
             try:
                 page.quit()
-            except:
-                pass
+            except Exception as quit_error:
+                logger.warning(f"关闭浏览器时出错: {quit_error}")
             return {"success": False, "code": 200, "message": f"浏览器启动失败: {str(e)}"}
 
     except Exception as e:
