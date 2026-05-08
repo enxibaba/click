@@ -11,9 +11,10 @@ import numpy as np
 import time
 import random
 from typing import Dict, Any, Optional, List, Tuple
-from utils.logger import logger  # 日志记录
+import psutil
+import gc
+from utils.logger import logger
 
-# ==================== 配置常量 ====================
 PORT_START = 9999
 PORT_MAX = 65535
 BROWSER_WIDTH_RANGE = (1200, 1400)
@@ -27,10 +28,50 @@ API_BASE_URL = "http://127.0.0.1:9911"
 app = Flask(__name__)
 CORS(app)
 
-# 全局变量
-driver_map = {}  # 存储浏览器驱动实例
-_port_counter = PORT_START  # 起始端口号，用于为每个实例分配不同端口
-_port_lock = threading.Lock()  # 端口分配锁
+driver_map = {}
+_port_counter = PORT_START
+_port_lock = threading.Lock()
+
+def cleanup_orphaned_chrome_processes():
+    """清理孤立的 Chrome/Chromium 进程"""
+    try:
+        killed_count = 0
+        active_ports = {data.get('port') for data in driver_map.values() if data.get('port')}
+        
+        for proc in psutil.process_iter(['pid', 'cmdline', 'name']):
+            try:
+                proc_name = proc.info.get('name', '').lower()
+                cmdline = proc.info.get('cmdline', [])
+                
+                if not cmdline:
+                    continue
+                
+                if 'chrome' in proc_name or 'chromium' in proc_name:
+                    port_in_cmdline = None
+                    for arg in cmdline:
+                        if '--remote-debugging-port=' in str(arg):
+                            try:
+                                port_in_cmdline = int(str(arg).split('=')[1])
+                            except:
+                                pass
+                            break
+                    
+                    if port_in_cmdline and port_in_cmdline not in active_ports:
+                        proc.kill()
+                        killed_count += 1
+                        logger.info(f"清理孤立进程: PID={proc.pid}, port={port_in_cmdline}")
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                pass
+        
+        if killed_count > 0:
+            logger.info(f"清理了 {killed_count} 个孤立 Chrome 进程")
+        
+        gc.collect()
+        
+        return killed_count
+    except Exception as e:
+        logger.error(f"清理孤立进程失败: {e}")
+        return 0
 
 def get_available_port() -> int:
     """获取一个可用的端口号"""
@@ -115,9 +156,6 @@ def click_element(page, find_type: str, find_value: str) -> bool:
     except Exception as e:
         logger.error(f"点击失败: {str(e)}")
         return False
-    except Exception as e:
-        logger.error(f"点击失败: {str(e)}")
-        return False
 
 def close_driver(name: str) -> bool:
     """关闭指定的浏览器实例
@@ -129,12 +167,52 @@ def close_driver(name: str) -> bool:
         bool: 是否关闭成功
     """
     try:
-        page = driver_map[name]['driver']
-        page.quit()
+        if name not in driver_map:
+            return True
+        
+        driver_data = driver_map[name]
+        page = driver_data['driver']
+        port = driver_data.get('port', None)
+        
+        try:
+            page.quit()
+        except Exception as quit_error:
+            logger.warning(f"page.quit() 失败，尝试强制清理: {quit_error}")
+            try:
+                if hasattr(page, 'tabs'):
+                    for tab in page.tabs:
+                        try:
+                            tab.close()
+                        except:
+                            pass
+                del page
+            except:
+                pass
+        
+        if port:
+            try:
+                for proc in psutil.process_iter(['pid', 'cmdline']):
+                    try:
+                        cmdline = proc.info.get('cmdline', [])
+                        if cmdline and any(str(port) in str(arg) for arg in cmdline):
+                            if 'chrome' in str(cmdline).lower() or 'chromium' in str(cmdline).lower():
+                                proc.kill()
+                                logger.info(f"清理残留 Chrome 进程: PID={proc.pid}, port={port}")
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+            except Exception as e:
+                logger.warning(f"清理残留进程失败: {e}")
+        
         del driver_map[name]
+        
+        gc.collect()
+        
+        logger.info(f"浏览器实例 {name} 已关闭")
         return True
     except Exception as e:
         logger.error(f"关闭浏览器失败: {str(e)}")
+        if name in driver_map:
+            del driver_map[name]
         return False
 
 def close_all_drivers() -> bool:
@@ -144,8 +222,19 @@ def close_all_drivers() -> bool:
         bool: 是否关闭成功
     """
     try:
+        closed_count = 0
         for key in list(driver_map.keys()):
-            close_driver(key)
+            try:
+                if close_driver(key):
+                    closed_count += 1
+            except Exception as e:
+                logger.error(f"关闭实例 {key} 失败: {e}")
+                if key in driver_map:
+                    del driver_map[key]
+        
+        gc.collect()
+        
+        logger.info(f"已关闭 {closed_count} 个浏览器实例，执行内存清理")
         return True
     except Exception as e:
         logger.error(f"关闭所有浏览器失败: {str(e)}")
@@ -182,7 +271,7 @@ def create_driver(post_data: Dict[str, Any]) -> Dict[str, Any]:
         # 创建 ChromiumOptions 配置
         options = ChromiumOptions()
         # 设置 edge 兼容模式
-        options.set_browser_path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
+        # options.set_browser_path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
 
         options.set_local_port(port).set_user_data_path(f"{cookie_path}/{driver_name}")
 
@@ -709,9 +798,32 @@ def handle_get_drivers():
 @app.route('/restart_all_drivers', methods=['POST'])
 def handle_restart_all_drivers():
     """重启所有运行的 driver"""
-    for name, data in list(driver_map.items()):
-        create_driver(data['data'])
-    return jsonify({"success": True, "message": "重启成功"})
+    try:
+        logger.info("开始重启所有 driver...")
+        
+        # 在关闭前保存数据，因为 close_all_drivers 会清空 driver_map
+        old_data_map = {name: data['data'] for name, data in list(driver_map.items())}
+        
+        close_all_drivers()
+        
+        cleanup_orphaned_chrome_processes()
+        
+        gc.collect()
+        
+        restart_count = 0
+        for name, data in old_data_map.items():
+            try:
+                result = create_driver(data)
+                if result.get('success'):
+                    restart_count += 1
+            except Exception as e:
+                logger.error(f"重启 driver {name} 失败: {e}")
+        
+        logger.info(f"重启完成: {restart_count} 个实例")
+        return jsonify({"success": True, "message": f"重启成功，共 {restart_count} 个实例"})
+    except Exception as e:
+        logger.error(f"重启所有 driver 失败: {e}")
+        return jsonify({"success": False, "message": str(e)})
 
 # 模拟用户滑动滑块
 @app.route('/simulate_slider', methods=['POST'])

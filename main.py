@@ -2,6 +2,8 @@ import json
 import os
 import pickle
 import threading
+import time
+import gc
 from queue import Queue
 from threading import Thread
 from tkinter import filedialog, messagebox, ttk
@@ -15,23 +17,21 @@ from ttkbootstrap.constants import *
 from server import ServerThread
 from utils.logger import logger
 
-# 添加配置 // 10.19.210.93:9926  // asst.jhjk.com.cn
-CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"  # 替换为实际的接口地址
-CHECK_INTERVAL = 300  # 检查间隔，5分钟
+CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"
+CHECK_INTERVAL = 300
+MEMORY_CLEANUP_INTERVAL = 3600
 API_BASE_URL = "http://127.0.0.1:9911"
 
 CHANNEL_ID_TO_TYPE = {"48": 1, "76": 1, "50": 3, "51": 5, "53": 5}
 
 TYPE_TO_PATH = {1: "/prescriptionplatform/verify", 5: "/chat-merchant/index.html"}
 
-# 浏览器选项配置
 OPTION_TYPES = []
 
-# Webhook 告警配置
 WEBHOOK_URL = ""
 HOST_NAME = ""
-CPU_THRESHOLD = 80  # 默认值，从 config.json 读取
-MEM_THRESHOLD = 85  # 默认值，从 config.json 读取
+CPU_THRESHOLD = 80
+MEM_THRESHOLD = 85
 
 
 class Application(tk.Frame):
@@ -50,18 +50,15 @@ class Application(tk.Frame):
         self.cookie_path_entry = None
         self.option = None
 
-        # 初始化UI组件
         self.start_driver_button = None
         self.port_label = None
         self.setting_button = None
         self.selected_option = tk.StringVar()
         self.selected_account = tk.StringVar()
 
-        # 添加自动上下线相关属性
         self.auto_switch = tk.BooleanVar(value=False)
         self.switch_timer = None
-
-        # self.test_btn = None
+        self.last_cleanup_time = 0
 
         self.pack()
         self.read_config_info()
@@ -394,9 +391,17 @@ class Application(tk.Frame):
     def stop_program(self):
         """停止程序"""
         if messagebox.askokcancel("确认", "确认关闭程序?"):
-            self.stop_auto_switch()  # 停止自动上下线
+            self.stop_auto_switch()
             if self.server:
-                self.server.shutdown()
+                try:
+                    self.server.shutdown()
+                except Exception as e:
+                    logger.error(f"关闭服务器失败: {e}")
+            try:
+                gc.collect()
+                logger.info("程序关闭，内存清理完成")
+            except Exception as e:
+                logger.error(f"内存清理失败: {e}")
             self.master.destroy()
 
     def toggle_auto_switch(self):
@@ -568,17 +573,25 @@ class Application(tk.Frame):
             logger.error(f"自动上下线出错: {str(e)}")
 
         finally:
-            # 如果自动开关仍然开启，设置下一次执行
             if self.auto_switch.get():
-                # 取消之前的定时器
                 if self.switch_timer:
                     self.switch_timer.cancel()
-                # 创建新的定时器
                 self.switch_timer = threading.Timer(
                     CHECK_INTERVAL, self.check_and_switch
                 )
                 self.switch_timer.daemon = True
                 self.switch_timer.start()
+                
+                current_time = time.time()
+                if current_time - self.last_cleanup_time >= MEMORY_CLEANUP_INTERVAL:
+                    self.last_cleanup_time = current_time
+                    logger.info("执行定期内存清理...")
+                    try:
+                        gc.collect()
+                        self.request_server("restart_all_drivers", {})
+                        logger.info("定期内存清理完成")
+                    except Exception as cleanup_error:
+                        logger.error(f"定期内存清理失败: {cleanup_error}")
 
     def process_offline(self, account, channel_type):
         """处理账号下线"""
