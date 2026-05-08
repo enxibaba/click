@@ -20,10 +20,6 @@ CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoComm
 CHECK_INTERVAL = 300  # 检查间隔，5分钟
 API_BASE_URL = "http://127.0.0.1:9911"
 
-# 资源阈值配置
-CPU_THRESHOLD = 20  # CPU 使用率阈值(%)
-MEM_THRESHOLD = 55  # 内存使用率阈值(%)
-
 CHANNEL_ID_TO_TYPE = {"48": 1, "76": 1, "50": 3, "51": 5, "53": 5}
 
 TYPE_TO_PATH = {1: "/prescriptionplatform/verify", 5: "/chat-merchant/index.html"}
@@ -34,6 +30,8 @@ OPTION_TYPES = []
 # Webhook 告警配置
 WEBHOOK_URL = ""
 HOST_NAME = ""
+CPU_THRESHOLD = 80  # 默认值，从 config.json 读取
+MEM_THRESHOLD = 85  # 默认值，从 config.json 读取
 
 
 class Application(tk.Frame):
@@ -192,7 +190,7 @@ class Application(tk.Frame):
             logger.error(f"读取 Cookie 路径 JSON 失败: {str(e)}")
 
         """读取阿里选项账号"""
-        global OPTION_TYPES, WEBHOOK_URL, HOST_NAME
+        global OPTION_TYPES, WEBHOOK_URL, HOST_NAME, CPU_THRESHOLD, MEM_THRESHOLD
         try:
             with open("config.json", "r", encoding="utf-8") as file:
                 data = json.load(file)
@@ -202,6 +200,9 @@ class Application(tk.Frame):
                 # 读取 webhook 告警配置
                 WEBHOOK_URL = data.get("webhook_url", "")
                 HOST_NAME = data.get("host_name", "")
+                # 读取资源阈值配置
+                CPU_THRESHOLD = data.get("cpu_threshold", 80)
+                MEM_THRESHOLD = data.get("mem_threshold", 85)
         except (FileNotFoundError, json.JSONDecodeError) as e:
             logger.error(f"读取配置文件失败: {str(e)}")
             OPTION_TYPES = []

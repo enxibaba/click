@@ -1,6 +1,8 @@
 {
   "webhook_url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=e7a0834a-52ec-49fa-851b-4ca4c49d16a2",
   "host_name": "DAXia的Mac",
+  "cpu_threshold": 80,
+  "mem_threshold": 85,
   "options": [
     {
       "type": 1,
