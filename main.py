@@ -438,35 +438,34 @@ class Application(tk.Frame):
             if not self.auto_switch.get():
                 return
 
-            # 资源检查：CPU 和内存超过阈值时告警并重启 driver
-            cpu_percent = psutil.cpu_percent(interval=1)
-            memory_percent = psutil.virtual_memory().percent
-            logger.info(f"资源使用 - CPU: {cpu_percent}%, 内存: {memory_percent}%")
-            if cpu_percent > CPU_THRESHOLD or memory_percent > MEM_THRESHOLD:
-                alert_msg = f"资源告警 - 主机: {HOST_NAME}, CPU: {cpu_percent}%, 内存: {memory_percent}% 请人工检查"
-                logger.warning(alert_msg)
-
-                # 发送 webhook 告警（企业微信格式）
-                if WEBHOOK_URL:
+            if WEBHOOK_URL:
+                # 资源检查：CPU 和内存超过阈值时告警并重启 driver
+                cpu_percent = psutil.cpu_percent(interval=1)
+                memory_percent = psutil.virtual_memory().percent
+                logger.info(f"资源使用 - CPU: {cpu_percent}%, 内存: {memory_percent}%")
+                if cpu_percent > CPU_THRESHOLD or memory_percent > MEM_THRESHOLD:
+                    alert_msg = f"资源告警 - 主机: {HOST_NAME}, CPU: {cpu_percent}%, 内存: {memory_percent}% 请人工检查"
+                    logger.warning(alert_msg)
+                    # 发送 webhook 告警（企业微信格式）
                     try:
                         requests.post(
                             WEBHOOK_URL,
                             json={
-                                "msgtype": "text",
-                                "text": {
-                                    "content": alert_msg,
-                                    "mentioned_list": ["@all"],
-                                },
+                                    "msgtype": "text",
+                                    "text": {
+                                        "content": alert_msg,
+                                        "mentioned_list": ["@all"],
+                                    },
                             },
                             timeout=5,
                         )
                     except Exception as e:
                         logger.error(f"发送 webhook 告警失败: {str(e)}")
-
-                # 重启所有 driver 释放 Chrome 占用
-                logger.info("正在重启所有 driver 以释放资源...")
-                self.request_server("restart_all_drivers", {})
-                return  # 本次检查结束，等待下次定时执行
+                        
+                    # 重启所有 driver 释放 Chrome 占用
+                    logger.info("正在重启所有 driver 以释放资源...")
+                    self.request_server("restart_all_drivers", {})
+                    return  # 本次检查结束，等待下次定时执行
 
             # 构建请求数据，只包含 auto=True 的渠道
             accounts_data = []
