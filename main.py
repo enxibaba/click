@@ -1,9 +1,10 @@
+import gc
 import json
 import os
 import pickle
+import random
 import threading
 import time
-import gc
 from queue import Queue
 from threading import Thread
 from tkinter import filedialog, messagebox, ttk
@@ -18,13 +19,18 @@ from server import ServerThread
 from utils.logger import logger
 
 CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"
-CHECK_INTERVAL = 300
 MEMORY_CLEANUP_INTERVAL = 3600
 API_BASE_URL = "http://127.0.0.1:9911"
+
+MIN_CHECK_INTERVAL = 600
+MAX_CHECK_INTERVAL = 900
 
 CHANNEL_ID_TO_TYPE = {"48": 1, "76": 1, "50": 3, "51": 5, "53": 5}
 
 TYPE_TO_PATH = {1: "/prescriptionplatform/verify", 5: "/chat-merchant/index.html"}
+
+PLUGIN_MESSAGE_CHECK = "MZ_PLUGIN_CHECK"
+PLUGIN_MESSAGE_LOGOUT = "MZ_PLUGIN_LOGOUT"
 
 OPTION_TYPES = []
 
@@ -42,6 +48,7 @@ class Application(tk.Frame):
         self.stop_button = None
         self.account_option_menu = None
         self.auto_switch_check = None
+        self.resource_check_check = None
         self.option_menu = None
         self.start_button = None
         self.master = master
@@ -57,6 +64,7 @@ class Application(tk.Frame):
         self.selected_account = tk.StringVar()
 
         self.auto_switch = tk.BooleanVar(value=False)
+        self.resource_check = tk.BooleanVar(value=False)
         self.switch_timer = None
         self.last_cleanup_time = 0
 
@@ -125,6 +133,14 @@ class Application(tk.Frame):
             command=self.toggle_auto_switch,
         )
         self.auto_switch_check.grid(row=4, column=1, pady=16, sticky="W")
+
+        # 添加资源检查重启开关
+        self.resource_check_check = tk.Checkbutton(
+            self,
+            text="资源检查重启",
+            variable=self.resource_check,
+        )
+        self.resource_check_check.grid(row=4, column=2, pady=16, sticky="W")
 
         # self.test_btn = tk.Button(self, text="测试")
         # self.test_btn["command"] = self.test_action
@@ -438,30 +454,32 @@ class Application(tk.Frame):
             if not self.auto_switch.get():
                 return
 
-            if WEBHOOK_URL:
-                # 资源检查：CPU 和内存超过阈值时告警并重启 driver
+            # 资源检查：CPU 和内存超过阈值时告警并重启 driver
+            if self.resource_check.get():
                 cpu_percent = psutil.cpu_percent(interval=1)
                 memory_percent = psutil.virtual_memory().percent
                 logger.info(f"资源使用 - CPU: {cpu_percent}%, 内存: {memory_percent}%")
                 if cpu_percent > CPU_THRESHOLD or memory_percent > MEM_THRESHOLD:
                     alert_msg = f"资源告警 - 主机: {HOST_NAME}, CPU: {cpu_percent}%, 内存: {memory_percent}% 请人工检查"
                     logger.warning(alert_msg)
+
                     # 发送 webhook 告警（企业微信格式）
-                    try:
-                        requests.post(
-                            WEBHOOK_URL,
-                            json={
+                    if WEBHOOK_URL:
+                        try:
+                            requests.post(
+                                WEBHOOK_URL,
+                                json={
                                     "msgtype": "text",
                                     "text": {
                                         "content": alert_msg,
                                         "mentioned_list": ["@all"],
                                     },
-                            },
-                            timeout=5,
-                        )
-                    except Exception as e:
-                        logger.error(f"发送 webhook 告警失败: {str(e)}")
-                        
+                                },
+                                timeout=5,
+                            )
+                        except Exception as e:
+                            logger.error(f"发送 webhook 告警失败: {str(e)}")
+
                     # 重启所有 driver 释放 Chrome 占用
                     logger.info("正在重启所有 driver 以释放资源...")
                     self.request_server("restart_all_drivers", {})
@@ -520,12 +538,17 @@ class Application(tk.Frame):
                     to_offline = list(current_accounts - online_accounts)
                     # 需要上线的账号
                     to_online = list(online_accounts - current_accounts)
+                    # 已经在线的账号，发送检查消息
+                    to_check = list(current_accounts & online_accounts)
+                    self._send_check_messages(to_check)
 
                     # 串行处理上线操作
                     for driver_name in to_online:
+                        parsed = self._parse_driver_name(driver_name)
+                        if not parsed:
+                            continue
+                        account, channel_type = parsed
                         try:
-                            account, type_str = driver_name.rsplit("_", 1)
-                            channel_type = int(type_str)
                             option = next(
                                 (
                                     opt
@@ -548,9 +571,11 @@ class Application(tk.Frame):
 
                     # 串行处理下线操作
                     for driver_name in to_offline:
+                        parsed = self._parse_driver_name(driver_name)
+                        if not parsed:
+                            continue
+                        account, channel_type = parsed
                         try:
-                            account, type_str = driver_name.rsplit("_", 1)
-                            channel_type = int(type_str)
                             logger.info(
                                 f"正在处理下线: {account} (类型 {channel_type})"
                             )
@@ -575,12 +600,11 @@ class Application(tk.Frame):
             if self.auto_switch.get():
                 if self.switch_timer:
                     self.switch_timer.cancel()
-                self.switch_timer = threading.Timer(
-                    CHECK_INTERVAL, self.check_and_switch
-                )
+                interval = random.randint(MIN_CHECK_INTERVAL, MAX_CHECK_INTERVAL)
+                self.switch_timer = threading.Timer(interval, self.check_and_switch)
                 self.switch_timer.daemon = True
                 self.switch_timer.start()
-                
+
                 current_time = time.time()
                 if current_time - self.last_cleanup_time >= MEMORY_CLEANUP_INTERVAL:
                     self.last_cleanup_time = current_time
@@ -592,22 +616,51 @@ class Application(tk.Frame):
                     except Exception as cleanup_error:
                         logger.error(f"定期内存清理失败: {cleanup_error}")
 
+    def _parse_driver_name(self, driver_name):
+        """解析 driver 名称，返回账号和渠道类型"""
+        try:
+            account, type_str = driver_name.rsplit("_", 1)
+            return account, int(type_str)
+        except ValueError:
+            logger.error(f"解析 driver 名称失败: {driver_name}")
+            return None
+
+    def _send_driver_message(self, account, channel_type, message_type):
+        """向指定浏览器发送插件消息"""
+        path = TYPE_TO_PATH[channel_type]
+        script = f'window.postMessage({{type: "{message_type}"}}, "*")'
+        script_data = {
+            "account": account,
+            "type": channel_type,
+            "path": path,
+            "script": script,
+        }
+        return self.request_server("execute_script", script_data)
+
+    def _send_check_messages(self, driver_names):
+        """向已在线的账号发送检查消息"""
+        for driver_name in driver_names:
+            parsed = self._parse_driver_name(driver_name)
+            if not parsed:
+                continue
+            account, channel_type = parsed
+            try:
+                result = self._send_driver_message(
+                    account, channel_type, PLUGIN_MESSAGE_CHECK
+                )
+                if result.get("success"):
+                    logger.info(f"账号 {account} (类型 {channel_type}) 已发送检查消息")
+                else:
+                    logger.warning(f"账号 {account} 发送检查消息失败")
+            except Exception as e:
+                logger.error(f"发送检查消息失败 {driver_name}: {str(e)}")
+
     def process_offline(self, account, channel_type):
         """处理账号下线"""
         try:
-            path = TYPE_TO_PATH[channel_type]
-
-            # 执行下线脚本
-            script_data = {
-                "account": account,
-                "type": channel_type,
-                "path": path,
-                "script": 'window.postMessage({type: "MZ_PLUGIN_LOGOUT"}, "*")',
-            }
-            result = self.request_server("execute_script", script_data)
-
-            if not result.get("success"):
-                return False
+            result = self._send_driver_message(
+                account, channel_type, PLUGIN_MESSAGE_LOGOUT
+            )
             if result.get("success"):
                 logger.info(f"账号 {account} (类型 {channel_type}) 已下线")
                 return True
