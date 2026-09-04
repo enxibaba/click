@@ -19,11 +19,14 @@ from server import ServerThread
 from utils.logger import logger
 
 CHECK_STATUS_URL = "https://asst.jhjk.com.cn/api/plugin/shift/getChannelAutoCommute"
-MEMORY_CLEANUP_INTERVAL = 3600
 API_BASE_URL = "http://127.0.0.1:9911"
 
 MIN_CHECK_INTERVAL = 600
 MAX_CHECK_INTERVAL = 900
+
+# 定期重启间隔（小时），0 表示禁用定期重启；实际值从 config.json 的
+# restart_interval_hours 读取，默认 24。重启过于频繁会中断登录态
+RESTART_INTERVAL_HOURS = 24
 
 CHANNEL_ID_TO_TYPE = {"48": 1, "76": 1, "50": 3, "51": 5, "53": 5}
 
@@ -203,7 +206,7 @@ class Application(tk.Frame):
             logger.error(f"读取 Cookie 路径 JSON 失败: {str(e)}")
 
         """读取阿里选项账号"""
-        global OPTION_TYPES, WEBHOOK_URL, HOST_NAME, CPU_THRESHOLD, MEM_THRESHOLD
+        global OPTION_TYPES, WEBHOOK_URL, HOST_NAME, CPU_THRESHOLD, MEM_THRESHOLD, RESTART_INTERVAL_HOURS
         try:
             with open("config.json", "r", encoding="utf-8") as file:
                 data = json.load(file)
@@ -216,6 +219,8 @@ class Application(tk.Frame):
                 # 读取资源阈值配置
                 CPU_THRESHOLD = data.get("cpu_threshold", 80)
                 MEM_THRESHOLD = data.get("mem_threshold", 85)
+                # 读取定期重启间隔（小时），0 表示禁用
+                RESTART_INTERVAL_HOURS = data.get("restart_interval_hours", 24)
         except (FileNotFoundError, json.JSONDecodeError) as e:
             logger.error(f"读取配置文件失败: {str(e)}")
             OPTION_TYPES = []
@@ -606,7 +611,14 @@ class Application(tk.Frame):
                 self.switch_timer.start()
 
                 current_time = time.time()
-                if current_time - self.last_cleanup_time >= MEMORY_CLEANUP_INTERVAL:
+                if self.last_cleanup_time == 0:
+                    # 首次执行仅记录时间，避免程序启动后立即触发一次全量重启
+                    self.last_cleanup_time = current_time
+                elif (
+                    RESTART_INTERVAL_HOURS > 0
+                    and current_time - self.last_cleanup_time
+                    >= RESTART_INTERVAL_HOURS * 3600
+                ):
                     self.last_cleanup_time = current_time
                     logger.info("执行定期内存清理...")
                     try:
@@ -645,6 +657,16 @@ class Application(tk.Frame):
                 continue
             account, channel_type = parsed
             try:
+                # 检查前先导出 cookie（含 session cookie），浏览器意外崩溃时
+                # 最多丢失一个检查周期内的 cookie 变更，而非自上次关闭以来的全部
+                export_result = self.request_server(
+                    "export_cookies", {"name": driver_name}
+                )
+                if not export_result.get("success"):
+                    logger.warning(
+                        f"导出 cookie 失败 {driver_name}: {export_result.get('message')}"
+                    )
+
                 result = self._send_driver_message(
                     account, channel_type, PLUGIN_MESSAGE_CHECK
                 )

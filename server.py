@@ -2,6 +2,8 @@ from random import randint
 from flask import Flask, jsonify, request
 from DrissionPage import ChromiumPage, ChromiumOptions
 from DrissionPage._units.scroller import PageScroller as Scroller
+import json
+import os
 import threading
 from datetime import datetime
 from gevent.pywsgi import WSGIServer
@@ -14,6 +16,7 @@ from typing import Dict, Any, Optional, List, Tuple
 import psutil
 import gc
 from utils.logger import logger
+from utils.fingerprint import stable_window_size
 
 PORT_START = 9999
 PORT_MAX = 65535
@@ -24,6 +27,10 @@ PAGE_LOAD_INTERVAL = 2
 PAGE_LOAD_TIMEOUT = 30
 DOC_LOADED_TIMEOUT = 15
 API_BASE_URL = "http://127.0.0.1:9911"
+# session cookie 导出文件名（存于各实例的 user-data-dir 内）
+COOKIE_EXPORT_FILENAME = "session_cookies.json"
+# 强制终止浏览器进程前，等待其自行退出的秒数
+BROWSER_EXIT_WAIT_TIMEOUT = 5
 
 app = Flask(__name__)
 CORS(app)
@@ -37,15 +44,15 @@ def cleanup_orphaned_chrome_processes():
     try:
         killed_count = 0
         active_ports = {data.get('port') for data in driver_map.values() if data.get('port')}
-        
+
         for proc in psutil.process_iter(['pid', 'cmdline', 'name']):
             try:
                 proc_name = proc.info.get('name', '').lower()
                 cmdline = proc.info.get('cmdline', [])
-                
+
                 if not cmdline:
                     continue
-                
+
                 if 'chrome' in proc_name or 'chromium' in proc_name:
                     port_in_cmdline = None
                     for arg in cmdline:
@@ -55,19 +62,19 @@ def cleanup_orphaned_chrome_processes():
                             except:
                                 pass
                             break
-                    
+
                     if port_in_cmdline and port_in_cmdline not in active_ports:
                         proc.kill()
                         killed_count += 1
                         logger.info(f"清理孤立进程: PID={proc.pid}, port={port_in_cmdline}")
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 pass
-        
+
         if killed_count > 0:
             logger.info(f"清理了 {killed_count} 个孤立 Chrome 进程")
-        
+
         gc.collect()
-        
+
         return killed_count
     except Exception as e:
         logger.error(f"清理孤立进程失败: {e}")
@@ -112,6 +119,163 @@ def is_browser_alive(page: Any) -> bool:
         return True
     except Exception:
         return False
+
+def _cookie_export_path(cookie_path: Optional[str], driver_name: str) -> Optional[str]:
+    """获取 session cookie 导出文件路径
+
+    Args:
+        cookie_path: cookie 根目录
+        driver_name: 浏览器实例名称
+
+    Returns:
+        Optional[str]: 导出文件路径，cookie_path 为空时返回 None
+    """
+    if not cookie_path:
+        return None
+    return os.path.join(cookie_path, driver_name, COOKIE_EXPORT_FILENAME)
+
+def _export_cookies(page: Any, cookie_path: Optional[str], driver_name: str) -> bool:
+    """导出浏览器全部 cookies（含 session cookie）到 JSON 文件
+
+    持久 cookie 本身已由 user-data-dir 落盘保存，导出主要是抢救
+    session cookie（仅存内存、重启即丢），供下次启动时回注，
+    使登录态跨浏览器重启延续。
+
+    Args:
+        page: DrissionPage 页面对象
+        cookie_path: cookie 根目录
+        driver_name: 浏览器实例名称
+
+    Returns:
+        bool: 是否导出成功
+    """
+    export_path = _cookie_export_path(cookie_path, driver_name)
+    if not export_path:
+        return False
+    try:
+        cookies = page.cookies(all_domains=True, all_info=True)
+        os.makedirs(os.path.dirname(export_path), exist_ok=True)
+        with open(export_path, "w", encoding="utf-8") as f:
+            json.dump(cookies, f, ensure_ascii=False)
+        logger.info(f"已导出 {len(cookies)} 条 cookie（{driver_name}）")
+        return True
+    except Exception as e:
+        logger.warning(f"导出 cookie 失败（{driver_name}）: {e}")
+        return False
+
+def _restore_cookies(page: Any, cookie_path: Optional[str], driver_name: str) -> bool:
+    """启动后回注之前导出的 cookies（含 session cookie）
+
+    Args:
+        page: DrissionPage 页面对象
+        cookie_path: cookie 根目录
+        driver_name: 浏览器实例名称
+
+    Returns:
+        bool: 是否回注成功
+    """
+    export_path = _cookie_export_path(cookie_path, driver_name)
+    if not export_path or not os.path.exists(export_path):
+        return False
+    try:
+        with open(export_path, "r", encoding="utf-8") as f:
+            cookies = json.load(f)
+        if not cookies:
+            return True
+        # CDP 中负数 expires 表示 session cookie，回注时移除该字段
+        # 才能以 session cookie 形式重建，否则会被当作已过期时间戳丢弃
+        for cookie in cookies:
+            if isinstance(cookie, dict):
+                expires = cookie.get("expires")
+                if isinstance(expires, (int, float)) and expires <= 0:
+                    cookie.pop("expires", None)
+        try:
+            page.set.cookies(cookies)
+        except Exception:
+            # 整批失败时逐条设置并跳过异常项，避免单条格式问题影响整体
+            for cookie in cookies:
+                try:
+                    page.set.cookies(cookie)
+                except Exception:
+                    continue
+        logger.info(f"已回注 {len(cookies)} 条 cookie（{driver_name}）")
+        return True
+    except Exception as e:
+        logger.warning(f"回注 cookie 失败（{driver_name}）: {e}")
+        return False
+
+def _find_browser_processes_by_port(port: int) -> list:
+    """精确匹配 remote debugging 端口的 Chrome 进程
+
+    Args:
+        port: 远程调试端口号
+
+    Returns:
+        list: 匹配的 psutil.Process 列表
+    """
+    procs = []
+    expected_arg = f"--remote-debugging-port={port}"
+    for proc in psutil.process_iter(['pid', 'cmdline', 'name']):
+        try:
+            cmdline = proc.info.get('cmdline') or []
+            proc_name = proc.info.get('name', '').lower()
+            if 'chrome' not in proc_name and 'chromium' not in proc_name:
+                continue
+            if any(str(arg) == expected_arg for arg in cmdline):
+                procs.append(proc)
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    return procs
+
+def _wait_browser_exit(port: int, timeout: float) -> bool:
+    """等待指定端口的浏览器进程全部退出
+
+    Args:
+        port: 远程调试端口号
+        timeout: 等待超时时间（秒）
+
+    Returns:
+        bool: 是否已全部退出
+    """
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if not _find_browser_processes_by_port(port):
+            return True
+        time.sleep(0.5)
+    return not _find_browser_processes_by_port(port)
+
+def _terminate_browser_by_port(port: int) -> None:
+    """终止指定端口的浏览器进程（优雅退出优先）
+
+    Chrome 的 cookie 是异步批量落盘的，直接 SIGKILL 可能丢失
+    最后几秒的 cookie 更新，因此按 等待退出 → SIGTERM → SIGKILL 递进。
+    """
+    try:
+        # page.quit() 已请求关闭，先等待进程自行退出（落盘未写入的数据）
+        if _wait_browser_exit(port, BROWSER_EXIT_WAIT_TIMEOUT):
+            return
+
+        # 超时未退出，尝试 SIGTERM 优雅终止
+        procs = _find_browser_processes_by_port(port)
+        for proc in procs:
+            try:
+                proc.terminate()
+                logger.info(f"向浏览器进程发送终止信号: PID={proc.pid}, port={port}")
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+
+        if _wait_browser_exit(port, BROWSER_EXIT_WAIT_TIMEOUT):
+            return
+
+        # 仍未退出，最后强制清理
+        for proc in _find_browser_processes_by_port(port):
+            try:
+                proc.kill()
+                logger.info(f"强制清理浏览器进程: PID={proc.pid}, port={port}")
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+    except Exception as e:
+        logger.warning(f"终止浏览器进程失败（port={port}）: {e}")
 
 def click_element(page, find_type: str, find_value: str) -> bool:
     """
@@ -169,11 +333,16 @@ def close_driver(name: str) -> bool:
     try:
         if name not in driver_map:
             return True
-        
+
         driver_data = driver_map[name]
         page = driver_data['driver']
         port = driver_data.get('port', None)
-        
+        cookie_path = driver_data.get('data', {}).get('cookie_path')
+
+        # 关闭前导出 cookie（含 session cookie），供下次启动回注，保持登录态延续
+        if is_browser_alive(page):
+            _export_cookies(page, cookie_path, name)
+
         try:
             page.quit()
         except Exception as quit_error:
@@ -188,25 +357,15 @@ def close_driver(name: str) -> bool:
                 del page
             except:
                 pass
-        
+
         if port:
-            try:
-                for proc in psutil.process_iter(['pid', 'cmdline']):
-                    try:
-                        cmdline = proc.info.get('cmdline', [])
-                        if cmdline and any(str(port) in str(arg) for arg in cmdline):
-                            if 'chrome' in str(cmdline).lower() or 'chromium' in str(cmdline).lower():
-                                proc.kill()
-                                logger.info(f"清理残留 Chrome 进程: PID={proc.pid}, port={port}")
-                    except (psutil.NoSuchProcess, psutil.AccessDenied):
-                        pass
-            except Exception as e:
-                logger.warning(f"清理残留进程失败: {e}")
-        
+            # 优雅等待浏览器进程退出，避免 SIGKILL 丢失尚未落盘的 cookie 写入
+            _terminate_browser_by_port(port)
+
         del driver_map[name]
-        
+
         gc.collect()
-        
+
         logger.info(f"浏览器实例 {name} 已关闭")
         return True
     except Exception as e:
@@ -231,9 +390,9 @@ def close_all_drivers() -> bool:
                 logger.error(f"关闭实例 {key} 失败: {e}")
                 if key in driver_map:
                     del driver_map[key]
-        
+
         gc.collect()
-        
+
         logger.info(f"已关闭 {closed_count} 个浏览器实例，执行内存清理")
         return True
     except Exception as e:
@@ -278,13 +437,11 @@ def create_driver(post_data: Dict[str, Any]) -> Dict[str, Any]:
         # # 添加扩展
         if extension_paths:
             for path in extension_paths:
-                logger.info(f"为 {driver_name} 添加扩展: {path}")   
+                logger.info(f"为 {driver_name} 添加扩展: {path}")
                 options.add_extension(path)
-        
-        # 设置窗口大小
-        base_width = random.randint(*BROWSER_WIDTH_RANGE)
-        selected_ratio = random.choice(COMMON_ASPECT_RATIOS)
-        height = int(base_width / selected_ratio)
+
+        # 设置窗口大小（同一账号每次重启尺寸一致，保持指纹稳定）
+        base_width, height = stable_window_size(driver_name, BROWSER_WIDTH_RANGE, COMMON_ASPECT_RATIOS)
         options.set_argument(f'--window-size={base_width},{height}')
 
         options.set_argument('--start-maximized')
@@ -299,25 +456,28 @@ def create_driver(post_data: Dict[str, Any]) -> Dict[str, Any]:
         Scroller.YunXi = new_func_name
         page.add_init_js(f"Element.prototype.{new_func_name} = Element.prototype.scrollIntoViewIfNeeded;")
 
+        # 回注上次导出的 cookie（含 session cookie），使登录态跨重启延续
+        _restore_cookies(page, cookie_path, driver_name)
+
         try:
             # 访问目标 URL，带重试机制
             page.get(url, retry=PAGE_LOAD_RETRY, interval=PAGE_LOAD_INTERVAL, timeout=PAGE_LOAD_TIMEOUT)
-            
+
             # 等待页面完全加载
             try:
                 page.wait.doc_loaded(timeout=DOC_LOADED_TIMEOUT)
             except Exception as wait_error:
                 logger.info(f"等待页面加载超时，继续尝试: {str(wait_error)}")
                 # 即使等待超时，也继续尝试后续操作
-            
+
             # 设置 localStorage
             info = {
-                "account": account, 
+                "account": account,
                 "type": option_type,
                 "login_id": login_id,
                 "auto_start": 1,
             }
-            
+
             # 尝试设置 localStorage，最多重试 3 次
             for attempt in range(3):
                 try:
@@ -339,7 +499,7 @@ def create_driver(post_data: Dict[str, Any]) -> Dict[str, Any]:
                 'port': port,
             }
             return {"success": True, "code": 200, "message": "创建成功"}
-                
+
         except Exception as e:
             logger.error(f"浏览器启动失败: {str(e)}")
             try:
@@ -416,27 +576,27 @@ def generate_bezier_track(points):
 def handle_slider_drissionpage(page, base_width):
     """
     使用 DrissionPage 处理滑块验证码
-    
+
     参数:
     page -- DrissionPage ChromiumPage 实例
     base_width -- 窗口基础宽度，用于计算贝塞尔曲线点数
     """
-    
+
     try:
         logger.info(f"handle_slider_drissionpage 开始执行，base_width={base_width}")
         logger.info(f"当前 page 指向的 URL: {page.url}")
-        
+
         # 等待并切换到外层 iframe (J_loginIframe)
         try:
             # 第一步：切换到 J_loginIframe
             outer_iframe = page.get_frame('#J_loginIframe', timeout=10)
-          
+
             if outer_iframe:
                 logger.info("已切换到外层 iframe (J_loginIframe)")
-                
+
                 # 第二步：在 J_loginIframe 内部切换到 baxia-dialog-content
                 inner_iframe = outer_iframe.get_frame('#baxia-dialog-content', timeout=10)
-                
+
                 if inner_iframe:
                     logger.info("已切换到内层 iframe (baxia-dialog-content)")
                     target_frame = inner_iframe
@@ -446,11 +606,11 @@ def handle_slider_drissionpage(page, base_width):
             else:
                 logger.warning("未找到外层 iframe，使用 page 作为 target_frame")
                 target_frame = page
-                
+
         except Exception as iframe_error:
             logger.error(f"切换 iframe 失败: {iframe_error}")
             target_frame = page
-        
+
         # 等待滑块容器出现
         logger.info(f"page 对象: {page}")
         container = target_frame.ele('#nocaptcha', timeout=10)
@@ -460,31 +620,31 @@ def handle_slider_drissionpage(page, base_width):
             container.click()
             logger.info("点击了滑块容器 #nocaptcha 以确保加载")
             time.sleep(0.5)  # 等待滑块加载
-        
+
         if not container:
             logger.error("未找到滑块容器 #nocaptcha")
             return False
         logger.info("找到滑块容器 #nocaptcha")
-        
+
         # 等待并获取可拖动的滑块按钮元素
         slider_element = target_frame.ele('#nc_1_n1z', timeout=10)
-        
+
         if not slider_element:
             logger.error("未找到滑块按钮 #nc_1_n1z")
             return False
         logger.info("找到滑块按钮 #nc_1_n1z")
-        
+
         # 起始点的随机偏移
         x1, y1 = random.randint(0, 40), random.randint(0, 30)
         logger.info(f"滑块起始点随机偏移 x1={x1}, y1={y1}")
-        
+
         # 获取轨道宽度
         track_element = target_frame.ele('#nc_1_n1t')
-        
+
         if not track_element:
             logger.error("未找到轨道元素 #nc_1_n1t")
             return False
-            
+
         # 获取轨道宽度（兼容不同版本的 DrissionPage）
         try:
             trough_width = int(track_element.rect.size[0])
@@ -492,7 +652,7 @@ def handle_slider_drissionpage(page, base_width):
             # 如果 rect 不可用，使用 JavaScript 获取
             trough_width = int(target_frame.run_js("return document.querySelector('#nc_1_n1t').offsetWidth"))
         logger.info(f"轨道宽度 trough_width={trough_width}")
-        
+
         # 获取滑块按钮尺寸（兼容不同版本的 DrissionPage）
         try:
             slider_rect = slider_element.rect
@@ -503,13 +663,13 @@ def handle_slider_drissionpage(page, base_width):
             slider_width = int(target_frame.run_js("return document.querySelector('#nc_1_n1z').offsetWidth"))
             slider_height = int(target_frame.run_js("return document.querySelector('#nc_1_n1z').offsetHeight"))
         logger.info(f"滑块尺寸 slider_width={slider_width}, slider_height={slider_height}")
-        
+
         # 计算目标点
         slider_x = int(trough_width - slider_width)
         x2 = random.randint(slider_x, slider_x + 10) + x1
         y2 = random.randint(-10, 10) + y1
         logger.info(f"目标点坐标 x2={x2}, y2={y2}, slider_x={slider_x}")
-        
+
         # 生成贝塞尔曲线轨迹
         # 减少点数使拖动更快，同时保持自然
         num_points = int(base_width * random.uniform(0.08, 0.12))
@@ -521,9 +681,9 @@ def handle_slider_drissionpage(page, base_width):
             y_cp2=random.randint(-10, 10),
             num_points=num_points
         )
-        
+
         differences = generate_bezier_track(points)
-        
+
         # 【关键】获取滑块元素在屏幕上的绝对坐标
         # 这样可以避免 iframe 内元素引用在页面重定向后失效的问题
         try:
@@ -546,11 +706,11 @@ def handle_slider_drissionpage(page, base_width):
             except Exception as js_err:
                 logger.error(f"通过 JS 获取滑块坐标也失败: {js_err}")
                 return False
-        
+
         # 使用 DrissionPage Actions 原生方式
         ac = page.actions
         logger.info(f"Actions owner page: {ac.owner}, 当前 page: {page}")
-        
+
         # 1. 先随机移动到滑块附近区域（模拟用户鼠标移动）
         near_x = slider_screen_x + random.randint(-50, slider_width + 50)
         near_y = slider_screen_y + random.randint(-30, slider_height + 30)
@@ -592,16 +752,16 @@ def handle_slider_drissionpage(page, base_width):
             # 每隔一段打印进度
             if idx % 30 == 0:
                 logger.info(f"拖动进度: {idx}/{len(differences)}")
-        
+
         drag_duration = time.time() - drag_start
         logger.info(f"拖动完成，总耗时 {drag_duration:.3f}s")
-        
+
         # 6. 释放鼠标
         ac.release()
         time.sleep(0.5)
         logger.info("滑块拖动完成，准备返回 True")
         return True
-        
+
     except Exception as e:
         logger.exception(f"处理滑块时出错: {e}")
         return False
@@ -631,26 +791,59 @@ def handle_close_driver():
         "message": "关闭成功" if success else "关闭失败"
     })
 
+@app.route('/export_cookies', methods=['POST'])
+def handle_export_cookies():
+    """导出指定浏览器实例的 cookies（含 session cookie）
+
+    供定期调用做崩溃保护：浏览器意外崩溃时，最多丢失
+    两次导出之间的 cookie 变更，而非自上次关闭以来的全部。
+    """
+    data = request.get_json()
+    if not data:
+        return jsonify({"success": False, "code": 200, "message": "请求体不能为空"})
+
+    name = data.get('name')
+    if not name or not isinstance(name, str):
+        return jsonify({"success": False, "code": 200, "message": "name 参数无效"})
+
+    if name not in driver_map:
+        return jsonify({"success": False, "code": 200, "message": f"{name}不存在"})
+
+    driver_data = driver_map[name]
+    page = driver_data['driver']
+
+    if not is_browser_alive(page):
+        del driver_map[name]
+        return jsonify({"success": False, "code": 200, "message": "浏览器已关闭"})
+
+    cookie_path = driver_data.get('data', {}).get('cookie_path')
+    success = _export_cookies(page, cookie_path, name)
+    return jsonify({
+        "success": success,
+        "code": 200,
+        "message": "导出成功" if success else "导出失败"
+    })
+
 @app.route('/simulate_click', methods=['POST'])
 def handle_click():
     data = request.get_json()
     driver_name = data.get('name')
-    
+
     if driver_name not in driver_map:
         return jsonify({"success": False, "message": "浏览器未启动"})
-        
+
     driver_data = driver_map[driver_name]
     if not is_browser_alive(driver_data['driver']):
         del driver_map[driver_name]
         return jsonify({"success": False, "message": "浏览器已关闭"})
-        
+
     driver_data['last_time'] = datetime.now()
     success = click_element(
         driver_data['driver'],
         data.get('type'),
         data.get('selector')
     )
-    
+
     return jsonify({
         "success": success,
         "message": "点击成功" if success else "点击失败"
@@ -714,7 +907,7 @@ def handle_execute_script():
     if not is_browser_alive(page):
         del driver_map[driver_name]
         return jsonify({"success": False, "message": "浏览器已关闭"})
-    
+
     try:
         # 如果没有指定path，在当前标签页执行
         if not target_path:
@@ -728,13 +921,13 @@ def handle_execute_script():
         # 如果指定了path，查找目标标签页
         tabs = page.get_tabs()
         target_tab = None
-        
+
         for tab in tabs:
             current_path = urlparse(tab.url).path
             if current_path == target_path:
                 target_tab = tab
                 break
-        
+
         if not target_tab:
             return jsonify({
                 "success": False,
@@ -744,7 +937,7 @@ def handle_execute_script():
         # 切换到目标标签页并执行脚本
         target_tab.set.activate()
         result = target_tab.run_js(script)
-        
+
         return jsonify({
             "success": True,
             "message": "脚本执行成功",
@@ -762,14 +955,14 @@ def handle_check_driver():
     """检查浏览器实例是否存在"""
     data = request.get_json()
     driver_name = f"{data.get('account')}_{data.get('type')}"
-    
+
     if driver_name not in driver_map:
         return jsonify({"exists": False})
-        
+
     if not is_browser_alive(driver_map[driver_name]['driver']):
         del driver_map[driver_name]
         return jsonify({"exists": False})
-        
+
     return jsonify({"exists": True})
 
 @app.route('/get_drivers', methods=['POST'])
@@ -783,7 +976,7 @@ def handle_get_drivers():
                 active_drivers.append(name)
             else:
                 del driver_map[name]
-        
+
         return jsonify({
             "success": True,
             "drivers": active_drivers
@@ -800,16 +993,16 @@ def handle_restart_all_drivers():
     """重启所有运行的 driver"""
     try:
         logger.info("开始重启所有 driver...")
-        
+
         # 在关闭前保存数据，因为 close_all_drivers 会清空 driver_map
         old_data_map = {name: data['data'] for name, data in list(driver_map.items())}
-        
+
         close_all_drivers()
-        
+
         cleanup_orphaned_chrome_processes()
-        
+
         gc.collect()
-        
+
         restart_count = 0
         for name, data in old_data_map.items():
             try:
@@ -818,7 +1011,7 @@ def handle_restart_all_drivers():
                     restart_count += 1
             except Exception as e:
                 logger.error(f"重启 driver {name} 失败: {e}")
-        
+
         logger.info(f"重启完成: {restart_count} 个实例")
         return jsonify({"success": True, "message": f"重启成功，共 {restart_count} 个实例"})
     except Exception as e:
@@ -832,31 +1025,31 @@ def handle_simulate_slider():
     data = request.get_json()
     logger.info(f"/simulate_slider 接收到请求数据: {data}")
     driver_name = data.get('name')
-    
+
     if not driver_name:
         logger.error("simulate_slider 请求中缺少 name 字段")
         return jsonify({"success": False, "message": "参数错误，缺少 name"})
-    
+
     if driver_name not in driver_map:
         logger.warning(f"simulate_slider：driver 不存在，name={driver_name}")
         return jsonify({"success": False, "message": "浏览器未启动"})
-        
+
     driver_data = driver_map[driver_name]
     page = driver_data.get('driver')
     base_width = driver_data.get('base_width')
     logger.info(f"simulate_slider：找到 driver，base_width={base_width}")
-    
+
     if not is_browser_alive(page):
         logger.warning(f"simulate_slider：浏览器已关闭，name={driver_name}，准备从 driver_map 中删除")
         del driver_map[driver_name]
         return jsonify({"success": False, "message": "浏览器已关闭"})
-    
+
     try:
         # 【诊断】检查 page 对象的状态
         logger.info(f"simulate_slider：page 对象类型: {type(page)}")
         logger.info(f"simulate_slider：page 当前 URL: {page.url}")
         logger.info(f"simulate_slider：page tab_id: {getattr(page, 'tab_id', 'N/A')}")
-        
+
         # 获取所有 tabs 信息
         try:
             tabs = page.get_tabs()
@@ -865,23 +1058,23 @@ def handle_simulate_slider():
                 logger.info(f"  Tab[{i}]: url={tab.url}, tab_id={getattr(tab, 'tab_id', 'N/A')}")
         except Exception as tabs_err:
             logger.warning(f"simulate_slider：获取 tabs 列表失败: {tabs_err}")
-        
+
         # 【重要】确保当前 page 对应的 tab 是活跃的
         try:
             page.set.activate()
             logger.info("simulate_slider：已激活 page 对应的 tab")
         except Exception as activate_err:
             logger.warning(f"simulate_slider：激活 tab 失败: {activate_err}")
-        
+
         # 处理滑块
         logger.info("simulate_slider：开始调用 handle_slider_drissionpage")
         success = handle_slider_drissionpage(page, base_width)
         logger.info(f"simulate_slider：handle_slider_drissionpage 返回结果 success={success}")
         if not success:
             return jsonify({"success": False, "message": "滑块滑动失败"})
-        
+
         return jsonify({"success": True, "message": "滑块滑动成功"})
-        
+
     except Exception as e:
         logger.exception(f"simulate_slider：处理过程中发生异常: {e}")
         return jsonify({"success": False, "message": str(e)})

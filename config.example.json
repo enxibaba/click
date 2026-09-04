@@ -1,4 +1,5 @@
 {
+    "restart_interval_hours": 24,
     "options": [
         {
             "type": 1,
