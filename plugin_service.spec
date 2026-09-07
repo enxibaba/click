@@ -1,11 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_data_files
 
+ttkbootstrap_datas = collect_data_files('ttkbootstrap')
 
 a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=ttkbootstrap_datas,
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
