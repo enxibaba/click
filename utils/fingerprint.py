@@ -5,7 +5,7 @@
 使同一账号在多次重启间保持指纹一致，更接近真实用户行为。
 """
 import random
-from typing import Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 
 def stable_window_size(
@@ -32,3 +32,37 @@ def stable_window_size(
     selected_ratio = rng.choice(aspect_ratios)
     height = int(base_width / selected_ratio)
     return base_width, height
+
+
+def compute_slider_step_durations(
+    num_steps: int,
+    total_duration: float,
+    rng: Optional[random.Random] = None,
+) -> List[float]:
+    """生成模拟人类拖动习惯的非均匀滑块步长耗时列表
+
+    真实用户拖动滑块通常在前中段较快、临近终点时明显减速微调，并带有微小
+    速度抖动；完全等间隔的耗时易被风控识别为脚本行为。
+
+    Args:
+        num_steps: 轨迹差值步数
+        total_duration: 目标总耗时（秒）
+        rng: 可选随机数生成器（便于测试注入）
+
+    Returns:
+        List[float]: 与步数等长的每步耗时列表，各项均大于 0 且总和等于 total_duration
+    """
+    if num_steps <= 0:
+        return []
+
+    r = rng if rng is not None else random
+    weights: List[float] = []
+    denom = max(num_steps - 1, 1)
+    for i in range(num_steps):
+        p = i / denom
+        # 前段权重大致在 0.6 左右，后段按幂次平滑增大以模拟末端减速
+        base_weight = 0.6 + 1.8 * (p ** 2.2)
+        weights.append(base_weight * r.uniform(0.75, 1.25))
+
+    total_weight = sum(weights)
+    return [total_duration * (w / total_weight) for w in weights]

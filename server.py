@@ -1,7 +1,6 @@
 from random import randint
 from flask import Flask, jsonify, request
 from DrissionPage import ChromiumPage, ChromiumOptions
-from DrissionPage._units.scroller import PageScroller as Scroller
 import json
 import os
 import threading
@@ -16,21 +15,26 @@ from typing import Dict, Any, Optional, List, Tuple
 import psutil
 import gc
 from utils.logger import logger
-from utils.fingerprint import stable_window_size
+from utils.fingerprint import stable_window_size, compute_slider_step_durations
+from utils.cookie_store import (
+    COOKIE_EXPORT_FILENAME,
+    SESSION_COOKIE_MAX_AGE_SECONDS,
+    save_session_cookies,
+    load_session_cookies,
+    prepare_session_cookies_for_restore,
+)
 
 PORT_START = 9999
 PORT_MAX = 65535
 BROWSER_WIDTH_RANGE = (1200, 1400)
-COMMON_ASPECT_RATIOS = [16 / 9, 16 / 10, 4 / 3]
+COMMON_ASPECT_RATIOS = [16 / 9, 16 / 10]
 PAGE_LOAD_RETRY = 3
 PAGE_LOAD_INTERVAL = 2
 PAGE_LOAD_TIMEOUT = 30
 DOC_LOADED_TIMEOUT = 15
 API_BASE_URL = "http://127.0.0.1:9911"
-# session cookie 导出文件名（存于各实例的 user-data-dir 内）
-COOKIE_EXPORT_FILENAME = "session_cookies.json"
-# 强制终止浏览器进程前，等待其自行退出的秒数
-BROWSER_EXIT_WAIT_TIMEOUT = 5
+# 强制终止浏览器进程前，等待其自行退出的秒数（给 Windows Chrome 落盘留足时间）
+BROWSER_EXIT_WAIT_TIMEOUT = 10
 
 app = Flask(__name__)
 CORS(app)
@@ -40,15 +44,16 @@ _port_counter = PORT_START
 _port_lock = threading.Lock()
 
 def cleanup_orphaned_chrome_processes():
-    """清理孤立的 Chrome/Chromium 进程"""
+    """清理孤立的 Chrome/Chromium 进程（仅限本服务分配的端口范围，且优先优雅退出）"""
     try:
         killed_count = 0
         active_ports = {data.get('port') for data in driver_map.values() if data.get('port')}
+        orphaned_ports = set()
 
         for proc in psutil.process_iter(['pid', 'cmdline', 'name']):
             try:
-                proc_name = proc.info.get('name', '').lower()
-                cmdline = proc.info.get('cmdline', [])
+                proc_name = (proc.info.get('name') or '').lower()
+                cmdline = proc.info.get('cmdline') or []
 
                 if not cmdline:
                     continue
@@ -59,19 +64,29 @@ def cleanup_orphaned_chrome_processes():
                         if '--remote-debugging-port=' in str(arg):
                             try:
                                 port_in_cmdline = int(str(arg).split('=')[1])
-                            except:
+                            except Exception:
                                 pass
                             break
 
-                    if port_in_cmdline and port_in_cmdline not in active_ports:
-                        proc.kill()
-                        killed_count += 1
-                        logger.info(f"清理孤立进程: PID={proc.pid}, port={port_in_cmdline}")
+                    if (
+                        port_in_cmdline
+                        and PORT_START <= port_in_cmdline <= PORT_MAX
+                        and port_in_cmdline not in active_ports
+                    ):
+                        orphaned_ports.add(port_in_cmdline)
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 pass
 
+        for port in sorted(orphaned_ports):
+            before = len(_find_browser_processes_by_port(port))
+            _terminate_browser_by_port(port)
+            after = len(_find_browser_processes_by_port(port))
+            cleaned = max(0, before - after)
+            killed_count += cleaned
+            logger.info(f"清理孤立进程端口: port={port}, 清理进程数={cleaned}")
+
         if killed_count > 0:
-            logger.info(f"清理了 {killed_count} 个孤立 Chrome 进程")
+            logger.info(f"共清理了 {killed_count} 个孤立 Chrome 进程")
 
         gc.collect()
 
@@ -135,11 +150,11 @@ def _cookie_export_path(cookie_path: Optional[str], driver_name: str) -> Optiona
     return os.path.join(cookie_path, driver_name, COOKIE_EXPORT_FILENAME)
 
 def _export_cookies(page: Any, cookie_path: Optional[str], driver_name: str) -> bool:
-    """导出浏览器全部 cookies（含 session cookie）到 JSON 文件
+    """仅导出浏览器的 session cookie 到 JSON 文件
 
-    持久 cookie 本身已由 user-data-dir 落盘保存，导出主要是抢救
-    session cookie（仅存内存、重启即丢），供下次启动时回注，
-    使登录态跨浏览器重启延续。
+    持久 cookie 由 Chrome 自行写入 user-data-dir 落盘；若把持久 cookie 也导出
+    并在下次启动时回注，浏览器异常退出未刷新快照时会导致旧持久 cookie 覆盖
+    user-data-dir 中更新后的风控凭证，从而触发短信验证。因此只抢救 session cookie。
 
     Args:
         page: DrissionPage 页面对象
@@ -154,17 +169,15 @@ def _export_cookies(page: Any, cookie_path: Optional[str], driver_name: str) -> 
         return False
     try:
         cookies = page.cookies(all_domains=True, all_info=True)
-        os.makedirs(os.path.dirname(export_path), exist_ok=True)
-        with open(export_path, "w", encoding="utf-8") as f:
-            json.dump(cookies, f, ensure_ascii=False)
-        logger.info(f"已导出 {len(cookies)} 条 cookie（{driver_name}）")
+        count = save_session_cookies(export_path, cookies)
+        logger.info(f"已导出 {count} 条 session cookie（{driver_name}）")
         return True
     except Exception as e:
-        logger.warning(f"导出 cookie 失败（{driver_name}）: {e}")
+        logger.warning(f"导出 session cookie 失败（{driver_name}）: {e}")
         return False
 
 def _restore_cookies(page: Any, cookie_path: Optional[str], driver_name: str) -> bool:
-    """启动后回注之前导出的 cookies（含 session cookie）
+    """启动后回注未过期的 session cookie（不覆盖已有持久 cookie）
 
     Args:
         page: DrissionPage 页面对象
@@ -172,36 +185,47 @@ def _restore_cookies(page: Any, cookie_path: Optional[str], driver_name: str) ->
         driver_name: 浏览器实例名称
 
     Returns:
-        bool: 是否回注成功
+        bool: 是否执行了有效回注或无需回注
     """
     export_path = _cookie_export_path(cookie_path, driver_name)
-    if not export_path or not os.path.exists(export_path):
+    if not export_path:
         return False
     try:
-        with open(export_path, "r", encoding="utf-8") as f:
-            cookies = json.load(f)
-        if not cookies:
+        saved_cookies = load_session_cookies(
+            export_path,
+            max_age_seconds=SESSION_COOKIE_MAX_AGE_SECONDS,
+        )
+        if saved_cookies is None:
+            logger.info(f"未找到有效的 session cookie 快照或已过期，跳过回注（{driver_name}）")
+            return False
+        if not saved_cookies:
             return True
-        # CDP 中负数 expires 表示 session cookie，回注时移除该字段
-        # 才能以 session cookie 形式重建，否则会被当作已过期时间戳丢弃
-        for cookie in cookies:
-            if isinstance(cookie, dict):
-                expires = cookie.get("expires")
-                if isinstance(expires, (int, float)) and expires <= 0:
-                    cookie.pop("expires", None)
+
+        # 读取浏览器从 user-data-dir 已加载的 cookie，避免回注时覆盖任何已有条目
         try:
-            page.set.cookies(cookies)
+            existing_cookies = page.cookies(all_domains=True, all_info=True)
+        except Exception as read_err:
+            logger.debug(f"读取当前浏览器 cookie 失败，按空列表处理（{driver_name}）: {read_err}")
+            existing_cookies = []
+
+        cookies_to_restore = prepare_session_cookies_for_restore(saved_cookies, existing_cookies)
+        if not cookies_to_restore:
+            logger.info(f"无新增 session cookie 需要回注（{driver_name}）")
+            return True
+
+        try:
+            page.set.cookies(cookies_to_restore)
         except Exception:
             # 整批失败时逐条设置并跳过异常项，避免单条格式问题影响整体
-            for cookie in cookies:
+            for cookie in cookies_to_restore:
                 try:
                     page.set.cookies(cookie)
                 except Exception:
                     continue
-        logger.info(f"已回注 {len(cookies)} 条 cookie（{driver_name}）")
+        logger.info(f"已回注 {len(cookies_to_restore)} 条 session cookie（{driver_name}）")
         return True
     except Exception as e:
-        logger.warning(f"回注 cookie 失败（{driver_name}）: {e}")
+        logger.warning(f"回注 session cookie 失败（{driver_name}）: {e}")
         return False
 
 def _find_browser_processes_by_port(port: int) -> list:
@@ -344,7 +368,11 @@ def close_driver(name: str) -> bool:
             _export_cookies(page, cookie_path, name)
 
         try:
-            page.quit()
+            # 优先使用带超时的温和退出，避免 DrissionPage 提前硬杀进程导致 cookie 未落盘
+            try:
+                page.quit(timeout=BROWSER_EXIT_WAIT_TIMEOUT, force=False)
+            except TypeError:
+                page.quit()
         except Exception as quit_error:
             logger.warning(f"page.quit() 失败，尝试强制清理: {quit_error}")
             try:
@@ -432,7 +460,9 @@ def create_driver(post_data: Dict[str, Any]) -> Dict[str, Any]:
         # 设置 edge 兼容模式
         # options.set_browser_path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
 
-        options.set_local_port(port).set_user_data_path(f"{cookie_path}/{driver_name}")
+        options.set_local_port(port)
+        if cookie_path:
+            options.set_user_data_path(os.path.join(cookie_path, driver_name))
 
         # # 添加扩展
         if extension_paths:
@@ -440,23 +470,18 @@ def create_driver(post_data: Dict[str, Any]) -> Dict[str, Any]:
                 logger.info(f"为 {driver_name} 添加扩展: {path}")
                 options.add_extension(path)
 
-        # 设置窗口大小（同一账号每次重启尺寸一致，保持指纹稳定）
+        # 设置窗口大小（同一账号每次重启尺寸一致，保持指纹稳定；不启用 --start-maximized 避免受远程桌面分辨率影响）
         base_width, height = stable_window_size(driver_name, BROWSER_WIDTH_RANGE, COMMON_ASPECT_RATIOS)
         options.set_argument(f'--window-size={base_width},{height}')
 
-        options.set_argument('--start-maximized')
         # options.set_argument('--ignore-certificate-errors')  # 关键参数
         # options.set_argument('--disable-web-security')  # 关键参数
 
 
         # 创建 ChromiumPage 实例
         page = ChromiumPage(options)
-        # 定义滚动函数
-        new_func_name = "YunXi"
-        Scroller.YunXi = new_func_name
-        page.add_init_js(f"Element.prototype.{new_func_name} = Element.prototype.scrollIntoViewIfNeeded;")
 
-        # 回注上次导出的 cookie（含 session cookie），使登录态跨重启延续
+        # 回注上次导出的 session cookie，使登录态跨重启延续（绝不覆盖已有持久 cookie）
         _restore_cookies(page, cookie_path, driver_name)
 
         try:
@@ -479,9 +504,10 @@ def create_driver(post_data: Dict[str, Any]) -> Dict[str, Any]:
             }
 
             # 尝试设置 localStorage，最多重试 3 次
+            info_json_literal = json.dumps(json.dumps(info, ensure_ascii=False))
             for attempt in range(3):
                 try:
-                    page.run_js(f"window.localStorage.setItem('mz_plugins_account_info', JSON.stringify({info}));")
+                    page.run_js(f"window.localStorage.setItem('mz_plugins_account_info', {info_json_literal});")
                     break
                 except Exception:
                     if attempt < 2:
@@ -740,14 +766,13 @@ def handle_slider_drissionpage(page, base_width):
         logger.info(f"移动到起始点并按住滑块，绝对坐标 hold_x={hold_x}, hold_y={hold_y}")
         ac.move_to((hold_x, hold_y)).hold()
 
-        # 5. 按照贝塞尔曲线轨迹移动
+        # 5. 按照贝塞尔曲线轨迹移动（前快后慢并带轻微随机抖动，避免匀速机器特征）
         # 计算总目标时间约 3-4 秒，分配到每个点
         total_drag_time = random.uniform(3.0, 4.0)
-        point_duration = total_drag_time / len(differences)
+        step_durations = compute_slider_step_durations(len(differences), total_drag_time)
         drag_start = time.time()
         for idx, (dx, dy) in enumerate(differences):
-            # 使用计算出的 duration，让拖动更自然
-            ac.move(dx, dy, duration=point_duration)
+            ac.move(dx, dy, duration=step_durations[idx])
 
             # 每隔一段打印进度
             if idx % 30 == 0:

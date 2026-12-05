@@ -24,9 +24,9 @@ API_BASE_URL = "http://127.0.0.1:9911"
 MIN_CHECK_INTERVAL = 600
 MAX_CHECK_INTERVAL = 900
 
-# 定期重启间隔（小时），0 表示禁用定期重启；实际值从 config.json 的
-# restart_interval_hours 读取，默认 24。重启过于频繁会中断登录态
-RESTART_INTERVAL_HOURS = 24
+# 定期重启间隔（小时），0 表示禁用无条件定期重启（默认禁用，避免中断登录态）；
+# 如确需定期释放内存，可在 config.json 中显式设置 restart_interval_hours 为正数
+RESTART_INTERVAL_HOURS = 0
 
 CHANNEL_ID_TO_TYPE = {"48": 1, "76": 1, "50": 3, "51": 5, "53": 5}
 
@@ -219,8 +219,8 @@ class Application(tk.Frame):
                 # 读取资源阈值配置
                 CPU_THRESHOLD = data.get("cpu_threshold", 80)
                 MEM_THRESHOLD = data.get("mem_threshold", 85)
-                # 读取定期重启间隔（小时），0 表示禁用
-                RESTART_INTERVAL_HOURS = data.get("restart_interval_hours", 24)
+                # 读取定期重启间隔（小时），0 表示禁用（默认不主动全量重启）
+                RESTART_INTERVAL_HOURS = data.get("restart_interval_hours", 0)
         except (FileNotFoundError, json.JSONDecodeError) as e:
             logger.error(f"读取配置文件失败: {str(e)}")
             OPTION_TYPES = []
@@ -343,8 +343,6 @@ class Application(tk.Frame):
         if not self._validate_settings():
             return
 
-        self.start_driver_button.configure(state="disabled", text="浏览器启动中...")
-
         if not self.option:
             messagebox.showinfo("提示", "请先选择启动的服务类型")
             return
@@ -352,6 +350,8 @@ class Application(tk.Frame):
         if not self.selected_account.get():
             messagebox.showinfo("提示", "请先选择登录账号")
             return
+
+        self.start_driver_button.configure(state="disabled", text="浏览器启动中...")
 
         # 准备数据，添加主机名
         account_name = self.selected_account.get()

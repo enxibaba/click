@@ -1,10 +1,12 @@
 """
-窗口尺寸确定性生成测试
+窗口尺寸确定性生成与滑块步长耗时测试
 """
-from utils.fingerprint import stable_window_size
+import random
+
+from utils.fingerprint import compute_slider_step_durations, stable_window_size
 
 WIDTH_RANGE = (1200, 1400)
-ASPECT_RATIOS = [16 / 9, 16 / 10, 4 / 3]
+ASPECT_RATIOS = [16 / 9, 16 / 10]
 
 
 class TestStableWindowSize:
@@ -32,3 +34,28 @@ class TestStableWindowSize:
             for i in range(50)
         }
         assert len(sizes) > 1
+
+
+class TestSliderStepDurations:
+    """compute_slider_step_durations 函数测试"""
+
+    def test_empty_or_non_positive_steps(self):
+        """步数非正时返回空列表"""
+        assert compute_slider_step_durations(0, 3.5) == []
+        assert compute_slider_step_durations(-5, 3.5) == []
+
+    def test_sum_positive_and_deceleration(self):
+        """步数一致、每步大于 0、总和等于目标时长且后段平均减速"""
+        rng = random.Random(42)
+        durations = compute_slider_step_durations(100, 3.5, rng=rng)
+        assert len(durations) == 100
+        assert all(d > 0 for d in durations)
+        assert abs(sum(durations) - 3.5) < 1e-9
+
+        # 非均匀性验证：各步耗时不应全部相等
+        assert len(set(round(d, 6) for d in durations)) > 1
+
+        # 末端（后 20%）平均单步耗时应明显大于前段（前 20%）
+        first_chunk_avg = sum(durations[:20]) / 20
+        last_chunk_avg = sum(durations[-20:]) / 20
+        assert last_chunk_avg > first_chunk_avg
